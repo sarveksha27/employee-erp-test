@@ -79,6 +79,7 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Unit Rate",
+   "options": "currency",
    "reqd": 1
   },
   {
@@ -99,12 +100,14 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Taxable Amount",
+   "options": "currency",
    "read_only": 1
   },
   {
    "fieldname": "tax_amount",
    "fieldtype": "Currency",
    "label": "Tax Amount",
+   "options": "currency",
    "read_only": 1
   },
   {
@@ -112,6 +115,7 @@
    "fieldtype": "Currency",
    "in_list_view": 1,
    "label": "Total Amount",
+   "options": "currency",
    "read_only": 1
   },
   {

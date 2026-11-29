@@ -22,6 +22,7 @@ class VendorPurchaseOrder(Document):
 
         self.validate_entity_policy()
         self.set_company_details()
+        self.enforce_currency_policy()
         self.set_default_letter_head()
         self.set_default_notify_party()
         self.set_default_terms()
@@ -193,14 +194,40 @@ class VendorPurchaseOrder(Document):
                     frappe.UniqueValidationError
                 )
 
+    def enforce_currency_policy(self):
+        """
+        Enforce strict PO currency rules:
+        - Internal PO: always USD (no AED/EUR/INR).
+        - External PO by non-SRI companies: always USD.
+        - External PO by SRI to Indian vendors: INR.
+        - External PO by SRI to foreign vendors: USD.
+        """
+        is_internal = (self.po_type or "") == "Internal PO"
+        company_is_sri = self._is_sri_entity(self.company) if self.company else False
+
+        if is_internal or (self.company and not company_is_sri):
+            if (self.currency or "").upper() != "USD":
+                self.currency = "USD"
+                self.exchange_rate = 1.0
+            return
+
+        if company_is_sri and not is_internal:
+            vendor_country = ""
+            if self.vendor:
+                vendor_country = (frappe.db.get_value("Supplier", self.vendor, "country") or "").strip()
+            is_indian_vendor = (not vendor_country) or (vendor_country.lower() == "india")
+            target_curr = "INR" if is_indian_vendor else "USD"
+            if (self.currency or "").upper() != target_curr:
+                self.currency = target_curr
+                self.exchange_rate = 1.0
+
     def set_company_details(self):
         """Auto-set company address, PAN, GSTIN, default port, currency from Company Master."""
         if not self.company:
             return
 
         comp_doc = frappe.get_doc("Company", self.company)
-        if not self.currency and comp_doc.get("default_currency"):
-            self.currency = comp_doc.default_currency
+        self.enforce_currency_policy()
 
         if not self.default_port and comp_doc.get("custom_default_port"):
             self.default_port = comp_doc.get("custom_default_port")
@@ -910,11 +937,11 @@ class VendorPurchaseOrder(Document):
         # Aggregate logistics cost
         self.logistics_cost = flt(freight + insurance + packing + other, 2)
 
-        # Determine if this is an internal / child company PO or USD foreign transaction
+        # Determine if this is an internal / child company PO or non-INR foreign transaction
         is_internal = (self.po_type or "") == "Internal PO"
         is_child_company = not self._is_sri_entity(self.company) if self.company else False
-        is_usd = (self.currency or "").upper() == "USD"
-        is_tax_exempt = is_internal or is_child_company or is_usd
+        is_foreign_currency = (self.currency or "").upper() != "INR"
+        is_tax_exempt = is_internal or is_child_company or is_foreign_currency
 
         # Default or sync gst_percentage
         if is_tax_exempt:
@@ -1522,7 +1549,7 @@ def get_permission_query_conditions(user=None):
 
 
 @frappe.whitelist()
-def get_company_details(company):
+def get_company_details(company, po_type=None, vendor=None):
     if not company:
         return {}
 
@@ -1581,9 +1608,16 @@ def get_company_details(company):
         elif "india" in country:
             letter_head = "India (Sarveksha Realty)"
 
+    policy_currency = "USD"
+    if (po_type or "") != "Internal PO" and VendorPurchaseOrder._is_sri_entity(company):
+        vendor_country = ""
+        if vendor:
+            vendor_country = (frappe.db.get_value("Supplier", vendor, "country") or "").strip()
+        policy_currency = "INR" if (not vendor_country or vendor_country.lower() == "india") else "USD"
+
     return {
         "default_port": comp_doc.get("custom_default_port") or "",
-        "currency": comp_doc.get("default_currency") or "",
+        "currency": policy_currency,
         "company_gstin": company_tax_id,
         "company_pan": company_pan,
         "company_address": company_address,
@@ -1599,12 +1633,12 @@ def get_supplier_payment_details(supplier):
     db_vals = frappe.db.get_value(
         "Supplier",
         supplier,
-        ["tax_id", "custom_pan", "custom_bank_name", "custom_account_number", "custom_ifsc", "payment_terms"]
+        ["tax_id", "custom_pan", "custom_bank_name", "custom_account_number", "custom_ifsc", "payment_terms", "country"]
     )
     if not db_vals:
         return {}
 
-    tax_id, custom_pan, custom_bank_name, custom_account_number, custom_ifsc, payment_terms = db_vals
+    tax_id, custom_pan, custom_bank_name, custom_account_number, custom_ifsc, payment_terms, sup_country = db_vals
 
     vendor_address_display = ""
     vendor_address_name = frappe.db.get_value(
@@ -1631,6 +1665,7 @@ def get_supplier_payment_details(supplier):
         "custom_bank_name": custom_bank_name or "",
         "custom_account_number": custom_account_number or "",
         "custom_ifsc": custom_ifsc or "",
+        "country": sup_country or "",
         "vendor_address": vendor_address_display,
         "payment_terms_template": payment_terms or "",
         "payment_terms_description": "",

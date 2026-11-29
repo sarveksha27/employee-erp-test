@@ -626,6 +626,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 		try { render_sidebar_custom_info(frm); } catch (e) { console.error(e); }
 
 		// Recalculate on every refresh to keep values consistent
+		try { enforce_po_currency_policy(frm, frm._vendor_country); } catch (e) { console.error(e); }
 		try { calculate_gst_and_totals(frm); } catch (e) { console.error(e); }
 		try { set_port_filter(frm); } catch (e) { console.error(e); }
 
@@ -666,7 +667,11 @@ frappe.ui.form.on("Vendor Purchase Order", {
 
 		frappe.call({
 			method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.get_company_details",
-			args: { company: frm.doc.company },
+			args: {
+				company: frm.doc.company,
+				po_type: frm.doc.po_type || "",
+				vendor: frm.doc.vendor || "",
+			},
 			callback: function (r) {
 				if (r.message) {
 					const data = r.message;
@@ -682,6 +687,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 					}
 					if (data.currency) {
 						frm.set_value("currency", data.currency);
+						frm.set_value("exchange_rate", 1.0);
 					}
 					frm.set_value("company_gstin", data.company_gstin);
 					frm.set_value("company_pan", data.company_pan);
@@ -769,6 +775,8 @@ frappe.ui.form.on("Vendor Purchase Order", {
 						frm.set_value("vendor_address", data.vendor_address);
 
 					frm._vendor_gstin = data.tax_id || "";
+					frm._vendor_country = data.country || "";
+					enforce_po_currency_policy(frm, frm._vendor_country);
 
 					// Populate Payment Terms & Advance Percentage
 					if (data.payment_terms_description) {
@@ -864,6 +872,10 @@ frappe.ui.form.on("Vendor Purchase Order", {
 	},
 	currency: function (frm) {
 		calculate_gst_and_totals(frm);
+		frm.refresh_fields();
+		if (frm.fields_dict && frm.fields_dict.items && frm.fields_dict.items.grid) {
+			frm.fields_dict.items.grid.refresh();
+		}
 	},
 	gst_percentage: function (frm) {
 		const gst_pct = flt(frm.doc.gst_percentage);
@@ -879,6 +891,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 
 	po_type: function (frm) {
 		set_entity_policy_filters(frm);
+		enforce_po_currency_policy(frm, frm._vendor_country);
 		// Recalculate whenever PO Type changes (External vs Internal)
 		// This shows/hides margin fields and updates grand total
 		calculate_gst_and_totals(frm);
@@ -1093,13 +1106,34 @@ frappe.ui.form.on("Vendor Purchase Order Item", {
 	},
 });
 
+// ─── CURRENCY POLICY ENFORCEMENT ──────────────────────────────
+function enforce_po_currency_policy(frm, vendor_country) {
+	if (!frm || frm.doc.docstatus !== 0) return;
+	const is_internal = (frm.doc.po_type || "") === "Internal PO";
+	const company = frm.doc.company || "";
+	const is_sri = company === "Sarveksha Realty and Inframine LLP";
+
+	let target_currency = null;
+	if (is_internal || (company && !is_sri)) {
+		target_currency = "USD";
+	} else if (is_sri && !is_internal) {
+		const country = (vendor_country || "").trim().toLowerCase();
+		target_currency = !country || country === "india" ? "INR" : "USD";
+	}
+
+	if (target_currency && (frm.doc.currency || "").toUpperCase() !== target_currency) {
+		frm.set_value("currency", target_currency);
+		frm.set_value("exchange_rate", 1.0);
+	}
+}
+
 // ─── MASTER CALCULATION ENGINE ────────────────────────────────
 function calculate_gst_and_totals(frm) {
-	const is_usd = (frm.doc.currency || "").toUpperCase() === "USD";
+	const is_foreign_currency = (frm.doc.currency || "").toUpperCase() !== "INR";
 	const is_internal = (frm.doc.po_type || "") === "Internal PO";
 	const is_child_co =
 		frm.doc.company && frm.doc.company !== "Sarveksha Realty and Inframine LLP";
-	const is_tax_exempt = is_internal || is_child_co || is_usd;
+	const is_tax_exempt = is_internal || is_child_co || is_foreign_currency;
 
 	let parent_gst = flt(frm.doc.gst_percentage);
 	if (is_tax_exempt) {

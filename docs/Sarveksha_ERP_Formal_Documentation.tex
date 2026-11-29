@@ -1,0 +1,900 @@
+\documentclass[11pt,a4paper,openany]{book}
+
+% -------------------------------------------------------------------------
+% PACKAGES
+% -------------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.75in]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, shapes.geometric, positioning, calc}
+\usepackage[most]{tcolorbox}
+\usepackage[
+    colorlinks=true,
+    plainpages=false,
+    pdfpagelabels=true,
+    linkcolor=navyblue,
+    urlcolor=tealaccent,
+    citecolor=navyblue,
+    pdftitle={Sarveksha ERP — Formal Procurement-to-Payment Operations Manual},
+    pdfauthor={Sarveksha Realty and Inframine LLP — Operations \& Governance}
+]{hyperref}
+
+% -------------------------------------------------------------------------
+% COLOR PALETTE
+% -------------------------------------------------------------------------
+\definecolor{navyblue}{RGB}{20, 54, 93}
+\definecolor{tealaccent}{RGB}{13, 115, 119}
+\definecolor{softblue}{RGB}{236, 243, 250}
+\definecolor{softgreen}{RGB}{235, 247, 240}
+\definecolor{softamber}{RGB}{254, 246, 230}
+\definecolor{softred}{RGB}{253, 237, 236}
+\definecolor{softpurple}{RGB}{244, 239, 250}
+\definecolor{bordergray}{RGB}{175, 185, 195}
+\definecolor{darkgray}{RGB}{55, 65, 81}
+\definecolor{badgecolor}{RGB}{180, 48, 38}
+
+% -------------------------------------------------------------------------
+% HEADERS \& FOOTERS
+% -------------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{darkgray}\textbf{Sarveksha ERP} --- Formal Procurement-to-Payment Manual}
+\fancyhead[R]{\small\color{darkgray}\leftmark}
+\fancyfoot[L]{\small\color{darkgray}Standard Operating Procedure \& Governance Documentation}
+\fancyfoot[R]{\small\color{darkgray}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% -------------------------------------------------------------------------
+% FIELD MARKER BADGE (CRISP ROUNDED SQUARE — NO SWOLLEN CIRCLES)
+% -------------------------------------------------------------------------
+\newcommand{\pin}[1]{%
+    \tikz[baseline=(char.base)]{%
+        \node[shape=rectangle, rounded corners=2pt, fill=badgecolor, text=white, inner sep=2pt, minimum width=1.3em, font=\tiny\bfseries] (char) {#1};%
+    }%
+}
+
+% -------------------------------------------------------------------------
+% CALLOUT \& SCREEN LAYOUT BOXES
+% -------------------------------------------------------------------------
+\newtcolorbox{webframe}[2]{
+    colback=white,
+    colframe=navyblue,
+    colbacktitle=navyblue,
+    coltitle=white,
+    fonttitle=\footnotesize\bfseries,
+    title={SCREEN NAVIGATION: #1 \hfill [#2]},
+    breakable,
+    arc=3pt,
+    boxrule=0.9pt,
+    top=5pt, bottom=5pt, left=6pt, right=6pt
+}
+
+\newtcolorbox{rulebox}[1]{
+    colback=softamber,
+    colframe=orange!75!black,
+    fonttitle=\small\bfseries,
+    title=Policy \& Business Rule: #1,
+    breakable,
+    arc=3pt,
+    boxrule=0.8pt,
+    top=4pt, bottom=4pt
+}
+
+\newtcolorbox{notebox}[1]{
+    colback=softgreen,
+    colframe=tealaccent,
+    fonttitle=\small\bfseries,
+    title=Operational Guidance: #1,
+    breakable,
+    arc=3pt,
+    boxrule=0.8pt,
+    top=4pt, bottom=4pt
+}
+
+\newtcolorbox{cautionbox}[1]{
+    colback=softred,
+    colframe=red!75!black,
+    fonttitle=\small\bfseries,
+    title=Control Gate / Restriction: #1,
+    breakable,
+    arc=3pt,
+    boxrule=0.8pt,
+    top=4pt, bottom=4pt
+}
+
+% -------------------------------------------------------------------------
+% TIKZ FLOWCHART STYLES (STRICTLY CRISP RECTANGLES \& COMPACT DIAMONDS)
+% -------------------------------------------------------------------------
+\tikzset{
+    startstop/.style={
+        rectangle, rounded corners=4pt, minimum width=2.6cm, minimum height=0.85cm,
+        text centered, draw=navyblue, fill=navyblue, text=white, font=\footnotesize\bfseries,
+        align=center, inner sep=4pt
+    },
+    process/.style={
+        rectangle, rounded corners=2pt, minimum width=2.7cm, minimum height=0.85cm,
+        text centered, draw=navyblue, fill=softblue, text=black, font=\footnotesize,
+        align=center, inner sep=4pt
+    },
+    rolebox/.style={
+        rectangle, rounded corners=2pt, minimum width=2.6cm, minimum height=0.8cm,
+        text centered, draw=tealaccent, fill=softgreen, text=black, font=\footnotesize\bfseries,
+        align=center, inner sep=4pt
+    },
+    decision/.style={
+        diamond, aspect=2.1, minimum width=2.1cm, minimum height=0.95cm,
+        text centered, draw=orange!75!black, fill=softamber, text=black, font=\scriptsize\bfseries,
+        align=center, inner sep=2pt
+    },
+    docnode/.style={
+        rectangle, rounded corners=2pt, minimum width=2.7cm, minimum height=0.85cm,
+        text centered, draw=purple!70!black, fill=softpurple, text=black, font=\footnotesize,
+        align=center, inner sep=4pt
+    },
+    uibox/.style={
+        rectangle, rounded corners=2pt, draw=bordergray, fill=softblue!45,
+        font=\scriptsize, align=left, inner sep=4pt
+    },
+    arrow/.style={
+        ->, >=Stealth, thick, draw=navyblue
+    },
+    dataarrow/.style={
+        ->, >=Stealth, thick, draw=tealaccent
+    },
+    backarrow/.style={
+        ->, >=Stealth, thick, dashed, draw=badgecolor
+    }
+}
+
+\begin{document}
+
+% =========================================================================
+% TITLE PAGE
+% =========================================================================
+\begin{titlepage}
+    \centering
+    \vspace*{0.8cm}
+    {\color{navyblue}\rule{\textwidth}{2pt}}\\[0.4cm]
+    {\Huge\bfseries\color{navyblue} SARVEKSHA ERP}\\[0.25cm]
+    {\LARGE\bfseries\color{tealaccent} Formal Procurement-to-Payment\\Operations Manual \& Process Flow Guide}\\[0.35cm]
+    {\color{navyblue}\rule{\textwidth}{1pt}}\\[1.0cm]
+
+    \begin{tcolorbox}[colback=softblue, colframe=navyblue, width=0.92\textwidth, arc=4pt, boxrule=1pt]
+        \centering\small
+        \textbf{Document Purpose:} This manual provides a complete, non-technical operational standard for managing Group Companies, User Roles, Vendors, Equipment Catalogs, Purchase Orders (Vendor \& Internal), Proforma Invoices, Purchase Invoices, and Payment Settlements within Sarveksha ERP.\\[0.25cm]
+        \textbf{Target Audience:} Executive Approvers, Procurement Officers, Master Data Administrators, Accounts Clerks, Finance Managers, and Internal Auditors.
+    \end{tcolorbox}
+
+    \vspace{1.2cm}
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Document Reference} & \texttt{SRI-SOP-ERP-2026-V2} \\
+        \textbf{Issuing Entity} & Sarveksha Realty and Inframine LLP (SRI) \\
+        \textbf{Covered Subsidiaries} & All International \& Domestic Group Entities \\
+        \textbf{Process Scope} & Master Setup $\rightarrow$ PO Approval $\rightarrow$ Billing $\rightarrow$ Payment \\
+        \textbf{Status} & Formal Operational Standard \\
+        \bottomrule
+    \end{tabular}
+
+    \vfill
+    {\small\color{darkgray}Prepared for Business Operations, Governance, and Audit Compliance.}
+\end{titlepage}
+
+% =========================================================================
+% FRONT MATTER \& TABLE OF CONTENTS
+% =========================================================================
+\frontmatter
+\tableofcontents
+\clearpage
+
+\chapter*{Preface: Visual Guide Conventions}
+\addcontentsline{toc}{chapter}{Preface: Visual Guide Conventions}
+
+This manual is written in plain, formal business language so that every team member—regardless of technical background—can follow the exact operational sequence, understand why each control exists, and execute daily transactions accurately.
+
+\section*{1. Flowchart Symbols Used in This Manual}
+Every process diagram in this document uses clean, standardized shapes:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Dark Blue Rounded Box (Start / Terminal Milestone):} Marks the entry point or final completed state of a workflow (for example, \textit{Approved Purchase Order}).
+    \item \textbf{Light Blue Rectangle (Operational Step):} Represents a user action or automatic system calculation performed during the process.
+    \item \textbf{Green Rectangle (Responsible Role):} Identifies the specific job role authorized to execute that step.
+    \item \textbf{Amber Diamond (Decision Gate):} Marks a business check where the flow branches into \textit{Yes} or \textit{No} paths (for example, checking currency rules or approval status).
+    \item \textbf{Purple Rectangle (Generated Document):} Represents an official record created by the system (such as a Proforma Invoice or Payment Entry).
+    \item \textbf{Solid Blue / Teal Arrows:} Show the normal forward movement of work and data.
+    \item \textbf{Dashed Red Arrows:} Show a rejection or \textit{Send Back} loop when corrections are required.
+\end{itemize}
+
+\section*{2. Screen Layout \& Field Markers}
+Throughout Chapters 2 through 8, each major screen is illustrated using a structured layout frame. Numbered red badges—such as \pin{C1}, \pin{V3}, or \pin{PO6}—correspond directly to the field-by-field reference table immediately below the diagram.
+
+\section*{3. Callout Boxes}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Policy \& Business Rule (Amber):} Mandatory commercial, currency, or tax rules enforced automatically by the system.
+    \item \textbf{Control Gate / Restriction (Red):} Actions intentionally blocked to prevent errors, unauthorized spending, or accounting discrepancies.
+    \item \textbf{Operational Guidance (Green):} Practical instructions for smooth day-to-day execution.
+\end{itemize}
+
+% =========================================================================
+% MAIN MATTER
+% =========================================================================
+\mainmatter
+
+% -------------------------------------------------------------------------
+% CHAPTER 1
+% -------------------------------------------------------------------------
+\chapter{End-to-End Workflow \& Cross-Module Dataflow}
+
+Sarveksha operates a multi-country group of companies led by \textbf{Sarveksha Realty and Inframine LLP (SRI)} in India, alongside international mining and trading subsidiaries across Africa and the Middle East. The ERP system unifies procurement, inter-company trade, tax compliance, vendor billing, and bank disbursements under a single governed chain.
+
+\section{Master Procurement-to-Payment Flowchart}
+
+Figure~\ref{fig:master_p2p} illustrates the complete end-to-end lifecycle from initial master data preparation through final vendor payment settlement.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.85cm and 0.9cm]
+    \node (m1) [startstop] {1. Master Setup\\Company, Users,\\Vendors, Equipment};
+    \node (po1) [process, right=of m1] {2. Draft PO\\Created by\\PO Generator};
+    \node (po2) [process, right=of po1] {3. Verify PO\\Audited by\\PO Verifier};
+    \node (po3) [startstop, right=of po2] {4. Approved PO\\Official Reference\\Issued};
+
+    \node (dec) [decision, below=1.0cm of po3] {Internal\\PO?};
+    \node (pi) [docnode, left=1.5cm of dec] {5a. Proforma Invoice\\Margin Added\\(5\% to 30\%)};
+    \node (bill) [docnode, below=1.0cm of dec] {5b. Purchase Invoice\\Vendor Liability\\\& GST Booked};
+    \node (pe1) [process, left=1.5cm of bill] {6. Payment Entry\\Draft Prepared by\\Accounts Clerk};
+    \node (pe2) [startstop, left=1.5cm of pe1] {7. Final Settlement\\Submitted by\\Accounts Manager};
+
+    \draw [arrow] (m1) -- (po1);
+    \draw [arrow] (po1) -- (po2);
+    \draw [arrow] (po2) -- (po3);
+    \draw [arrow] (po3) -- (dec);
+
+    \draw [arrow] (dec) -- node[above, font=\scriptsize\bfseries]{Yes} (pi);
+    \draw [arrow] (dec) -- node[right, font=\scriptsize\bfseries]{No (or Direct)} (bill);
+    \draw [dataarrow] (pi) |- (bill);
+    \draw [arrow] (bill) -- (pe1);
+    \draw [arrow] (pe1) -- (pe2);
+
+    \draw [backarrow] (po2.north) to[bend right=25] node[above, font=\scriptsize]{Send Back} (po1.north);
+    \draw [backarrow] (po3.north) to[bend right=25] node[above, font=\scriptsize]{Send Back} (po2.north);
+\end{tikzpicture}%
+}
+\caption{Master Procurement-to-Payment End-to-End Flowchart}
+\label{fig:master_p2p}
+\end{figure}
+
+\section{Cross-Module Field Dataflow Diagram}
+
+To eliminate manual re-typing and prevent discrepancies between departments, master data flows automatically from one stage to the next as shown in Figure~\ref{fig:cross_dataflow}.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node (co) [process] {\textbf{Company Master}\\Legal Name, Country,\\Currency \& GST Rule};
+    \node (sup) [process, below=0.6cm of co] {\textbf{Supplier Master}\\Vendor Name, Country,\\Bank \& Tax ID};
+    \node (eq) [process, below=0.6cm of sup] {\textbf{Equipment \& Ports}\\Item Spec, HSN Code,\\Loading/Discharge Ports};
+
+    \node (vpo) [startstop, right=1.8cm of sup, minimum height=2.2cm, text width=3.4cm] {\textbf{Vendor Purchase Order}\\Auto-enforces Currency,\\0\% vs. GST Tax,\\Logistics \& Milestones};
+
+    \node (pi) [docnode, right=1.8cm of vpo, yshift=1.1cm, text width=3.2cm] {\textbf{Proforma Invoice}\\Inherits Line Items,\\Applies 5--30\% Margin};
+    \node (pinv) [docnode, right=1.8cm of vpo, text width=3.2cm] {\textbf{Purchase Invoice}\\Inherits PO Totals,\\Books Vendor Payable};
+    \node (pe) [docnode, right=1.8cm of vpo, yshift=-1.1cm, text width=3.2cm] {\textbf{Payment Entry}\\Inherits Vendor Bank,\\Updates PO Paid Balance};
+
+    \draw [dataarrow] (co.east) -- ++(0.6,0) |- (vpo.west);
+    \draw [dataarrow] (sup.east) -- (vpo.west);
+    \draw [dataarrow] (eq.east) -- ++(0.6,0) |- (vpo.west);
+
+    \draw [arrow] (vpo.east) -- ++(0.6,0) |- (pi.west);
+    \draw [arrow] (vpo.east) -- (pinv.west);
+    \draw [arrow] (vpo.east) -- ++(0.6,0) |- (pe.west);
+\end{tikzpicture}%
+}
+\caption{Cross-Module Automatic Information Flow}
+\label{fig:cross_dataflow}
+\end{figure}
+
+\section{Purchase Order Categories \& Official Numbering Series}
+
+Every Purchase Order belongs to one of two business categories, and every document in the system follows a strict, auditable numbering pattern:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Document Type} & \textbf{Numbering Format} & \textbf{Business Purpose} \\
+\midrule
+Vendor Purchase Order (Draft / Pending) & \texttt{SRIPO-0001} & Working reference assigned when a PO is drafted, verified, or pending approval. \\
+Approved Official PO Reference & \texttt{SRIPOREF-0001} & Permanent legal reference issued automatically upon final approval. \\
+Proforma Invoice (PI) & \texttt{SRI/PI/2026-0001} & Inter-company or export proforma quotation generated from an Approved PO. \\
+Purchase Invoice (Vendor Bill) & \texttt{ACC-PINV-2026-00001} & Official accounting bill recording what the company owes the vendor. \\
+Payment Entry (Payment Voucher) & \texttt{ACC-PAY-2026-00001} & Official bank settlement voucher recording actual money transferred. \\
+\bottomrule
+\end{tabularx}
+\caption{Official Document Numbering Standards}
+\end{table}
+
+% -------------------------------------------------------------------------
+% CHAPTER 2
+% -------------------------------------------------------------------------
+\chapter{Preparing the Company Master}
+
+Before any procurement order or financial entry can be recorded, each legal entity in the Sarveksha group must be configured in the Company Master. The Company record determines the entity's jurisdiction, default letterhead, currency behavior, and whether Indian GST applies.
+
+\section{Company Configuration \& Tax Rule Flowchart}
+
+Figure~\ref{fig:company_flow} demonstrates how the Company Master governs currency selection and taxation across all downstream Purchase Orders.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.8cm and 1.0cm]
+    \node (c0) [startstop] {Open Company Master\\Create / Edit Entity};
+    \node (c1) [process, right=of c0] {Enter Legal Name,\\Country \& Default\\Currency};
+    \node (c2) [process, right=of c1] {Attach Corporate\\Letterhead \& Registered\\Office Address};
+    \node (dec) [decision, below=1.0cm of c2] {Is Company\\SRI (India)?};
+
+    \node (ind) [process, left=1.8cm of dec] {Vendor Country = India?\\$\rightarrow$ \textbf{Yes:} INR (\textsf{Rs.}) + GST\\$\rightarrow$ \textbf{No:} USD (\$) + 0\% Tax};
+    \node (ovs) [process, right=1.4cm of dec] {Overseas Child Company\\All Orders Forced to\\USD (\$) + 0\% Tax};
+
+    \draw [arrow] (c0) -- (c1);
+    \draw [arrow] (c1) -- (c2);
+    \draw [arrow] (c2) -- (dec);
+    \draw [arrow] (dec) -- node[above, font=\scriptsize\bfseries]{Yes} (ind);
+    \draw [arrow] (dec) -- node[above, font=\scriptsize\bfseries]{No} (ovs);
+\end{tikzpicture}%
+}
+\caption{Company Configuration and Currency/Tax Decision Flow}
+\label{fig:company_flow}
+\end{figure}
+
+\section{Screen Layout \& Marked Fields (Company)}
+
+\begin{webframe}{Masters $\rightarrow$ Company}{Entity Configuration}
+\begin{tikzpicture}[node distance=0.35cm]
+    \node[uibox, text width=7.5cm] (b1) {\pin{C1} \textbf{Company Name:} Official legal entity name\\
+    \pin{C2} \textbf{Abbreviation:} Short code (e.g., SRI, ODH, GMS)\\
+    \pin{C3} \textbf{Country:} Country of incorporation};
+    \node[uibox, text width=7.5cm, right=0.5cm of b1] (b2) {\pin{C4} \textbf{Default Currency:} INR (India) or USD (Overseas)\\
+    \pin{C5} \textbf{Default Letterhead:} Printed header \& footer image\\
+    \pin{C6} \textbf{Tax / GSTIN Number:} Mandatory for Indian entities};
+\end{tikzpicture}
+\end{webframe}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{c l X}
+\toprule
+\textbf{Marker} & \textbf{Field Name} & \textbf{Operational Rule} \\
+\midrule
+\pin{C1} & Company Name & Must match the exact legal registration name used on contracts and customs paperwork. \\
+\pin{C2} & Abbreviation & Used automatically as a suffix on accounting ledger accounts and cost centers. \\
+\pin{C3} & Country & Determines whether domestic Indian GST logic is permitted. \\
+\pin{C4} & Default Currency & SRI defaults to INR for domestic orders; all overseas subsidiaries operate in USD. \\
+\pin{C5} & Default Letterhead & Automatically applied when printing Purchase Orders and Proforma Invoices. \\
+\pin{C6} & Tax / GSTIN Number & Required for SRI to claim Input Tax Credit on Indian vendor bills. \\
+\bottomrule
+\end{tabularx}
+\caption{Company Master Field Reference}
+\end{table}
+
+\section{Group Currency \& Taxation Policy Matrix}
+
+\begin{rulebox}{Mandatory Currency \& Tax Governance}
+To ensure clean international accounting without currency distortion, the system strictly enforces the following matrix:
+\begin{enumerate}[leftmargin=1.5em]
+    \item \textbf{External PO by SRI to an Indian Vendor:} Must be in \textbf{Indian Rupees (INR, INR)} with applicable Indian GST (CGST + SGST or IGST).
+    \item \textbf{External PO by SRI to a Foreign Vendor:} Issued in \textbf{US Dollars (USD, \$)} with \textbf{0\% Tax}.
+    \item \textbf{External PO by Any Overseas Subsidiary:} Strictly in \textbf{US Dollars (USD, \$)} with \textbf{0\% Tax}, regardless of the vendor's country.
+    \item \textbf{Internal PO (Subsidiary ordering from SRI):} Strictly in \textbf{US Dollars (USD, \$)} with \textbf{0\% Tax} (no AED, EUR, or INR).
+\end{enumerate}
+Currency symbols on forms and printed PDFs automatically reflect the chosen transaction currency (\$ for USD, INR for INR).
+\end{rulebox}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l l l}
+\toprule
+\textbf{Group Company} & \textbf{Jurisdiction} & \textbf{Role in Group} \\
+\midrule
+Sarveksha Realty and Inframine LLP (SRI) & India & Parent Company \& Global Procurement Hub \\
+Odhav Holdings & Sierra Leone & Overseas Mining / Operations Subsidiary \\
+Sarveksha SL Limited & Sierra Leone & Overseas Mining / Operations Subsidiary \\
+Baani Minerals & Sierra Leone / Cameroon & Overseas Mining / Operations Subsidiary \\
+Sarveksha BSTP SAS & Guinea & Overseas Operations Subsidiary \\
+Sarveksha Mining SARL & Cameroon & Overseas Mining Subsidiary \\
+Sarveksha Cameroon PLC & Cameroon & Overseas Operations Subsidiary \\
+Sarveksha Botswana Proprietary Limited & Botswana & Overseas Operations Subsidiary \\
+Globe Multitrade and Service LLC & United Arab Emirates & Overseas Trading \& Notify Party Hub \\
+\bottomrule
+\end{tabularx}
+\caption{Registered Sarveksha Group Entities}
+\end{table}
+
+% -------------------------------------------------------------------------
+% CHAPTER 3
+% -------------------------------------------------------------------------
+\chapter{Preparing Users and Role Permissions}
+
+To protect company funds and maintain internal audit compliance, Sarveksha ERP enforces \textbf{Segregation of Duties (SoD)}. No single individual is permitted to draft, verify, approve, and pay for the same transaction.
+
+\section{Role Segregation \& Action Gate Flowchart}
+
+Figure~\ref{fig:role_gate} shows which role controls each stage of the procurement and payment lifecycle.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.75cm and 0.8cm]
+    \node (r0) [rolebox] {\textbf{Vendor \& Equip. Mgr}\\Maintains Vendors,\\Equipment \& Ports};
+    \node (r1) [rolebox, right=of r0] {\textbf{PO Generator}\\Creates Draft PO\\$\rightarrow$ Generate PO};
+    \node (r2) [rolebox, right=of r1] {\textbf{PO Verifier}\\Audits Specs\\$\rightarrow$ Verify / Return};
+    \node (r3) [rolebox, right=of r2] {\textbf{PO Approver}\\Final Sign-off\\$\rightarrow$ Approve PO};
+
+    \node (r4) [rolebox, below=1.0cm of r2] {\textbf{Accounts Clerk}\\Creates Draft Bills\\\& Draft Payments};
+    \node (r5) [rolebox, right=of r4] {\textbf{Accounts Manager}\\Submits Bills \&\\Releases Bank Funds};
+
+    \draw [arrow] (r0) -- (r1);
+    \draw [arrow] (r1) -- (r2);
+    \draw [arrow] (r2) -- (r3);
+    \draw [arrow] (r3) |- (r4);
+    \draw [arrow] (r4) -- (r5);
+\end{tikzpicture}%
+}
+\caption{Role Segregation and Sequential Action Gates}
+\label{fig:role_gate}
+\end{figure}
+
+\section{Screen Layout \& Marked Fields (User)}
+
+\begin{webframe}{Users $\rightarrow$ User Account}{Access Control Setup}
+\begin{tikzpicture}[node distance=0.35cm]
+    \node[uibox, text width=7.5cm] (u1) {\pin{U1} \textbf{Email Address:} Official login identifier\\
+    \pin{U2} \textbf{Full Name \& Active Toggle:} User identity \& status\\
+    \pin{U3} \textbf{Password:} Initial credential set by Administrator};
+    \node[uibox, text width=7.5cm, right=0.5cm of u1] (u2) {\pin{U4} \textbf{Assigned Roles:} Select from governed operational roles\\
+    \pin{U5} \textbf{Company Restriction:} Optional limit to specific entity};
+\end{tikzpicture}
+\end{webframe}
+
+\section{Complete Role Permissions Matrix}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l l X}
+\toprule
+\textbf{Role Name} & \textbf{Department} & \textbf{Permitted Actions \& Restrictions} \\
+\midrule
+\textbf{Vendor \& Equipment Manager} & Master Data & Full create, edit, and delete access for Suppliers, Equipment, and Ports. May also draft POs. Cannot verify, approve, or post accounting entries. \\
+\textbf{PO Generator} & Procurement & Creates Draft POs, attaches vendor quotations, and submits POs for verification. Cannot verify or approve own POs; cannot create bills or payments. \\
+\textbf{PO Verifier} & Technical Audit & Reviews Generated POs, checks specifications and rates, and either Verifies or Sends Back to Draft. Cannot create or give final approval. \\
+\textbf{PO Approver} & Executive & Grants final commercial approval, locks the PO, and triggers the official \texttt{SRIPOREF} number. Cannot disburse bank funds. \\
+\textbf{Accounts Clerk} & Finance (Junior) & Prepares Draft Purchase Invoices and Draft Payment Entries directly from Approved POs. Cannot submit or permanently post to ledgers. \\
+\textbf{Accounts Manager} & Finance (Senior) & Full authority to Submit, Cancel, and Amend Purchase Invoices and Payment Entries, and release bank payments. \\
+\textbf{System Manager} & IT / Admin & Full administrative access for user provisioning, security maintenance, and system configuration. \\
+\bottomrule
+\end{tabularx}
+\caption{Operational Role Definitions and Authority Matrix}
+\end{table}
+
+% -------------------------------------------------------------------------
+% CHAPTER 4
+% -------------------------------------------------------------------------
+\chapter{Preparing Vendors and Equipment Masters}
+
+Accurate master records ensure that every Purchase Order, Tax Invoice, and Bank Transfer carries verified legal, banking, and customs details.
+
+\section{Vendor \& Equipment Dataflow to Procurement}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.8cm and 1.1cm]
+    \node (s1) [process] {Register Supplier\\Name, Country,\\Tax ID \& Bank};
+    \node (s2) [decision, right=of s1] {Internal\\Vendor?};
+    \node (s3) [process, right=of s2] {Link Represented\\Group Company (SRI)};
+    \node (s4) [process, below=0.9cm of s2] {Standard External\\Third-Party Supplier};
+
+    \node (e1) [process, below=0.9cm of s1] {Register Equipment\\Code, Spec, HSN\\\& Default GST Slab};
+
+    \node (out) [startstop, right=1.5cm of s3, yshift=-0.9cm] {Available in PO,\\Purchase Invoice\\\& Payment Entry};
+
+    \draw [arrow] (s1) -- (s2);
+    \draw [arrow] (s2) -- node[above, font=\scriptsize\bfseries]{Yes} (s3);
+    \draw [arrow] (s2) -- node[right, font=\scriptsize\bfseries]{No} (s4);
+    \draw [arrow] (s3) -- (out);
+    \draw [arrow] (s4) -| (out);
+    \draw [arrow] (e1) |- (out);
+\end{tikzpicture}%
+}
+\caption{Vendor and Equipment Preparation Dataflow}
+\label{fig:vendor_equip}
+\end{figure}
+
+\section{Screen Layout \& Marked Fields (Supplier \& Equipment)}
+
+\begin{webframe}{Masters $\rightarrow$ Supplier / Equipment}{Master Data Screens}
+\begin{tikzpicture}[node distance=0.35cm]
+    \node[uibox, text width=7.5cm] (v1) {\textbf{Supplier Screen}\\
+    \pin{V1} \textbf{Supplier Name:} Legal business name\\
+    \pin{V2} \textbf{Country \& Tax ID:} India (GSTIN) or Overseas\\
+    \pin{V3} \textbf{Is Internal Supplier:} Checked for SRI\\
+    \pin{V4} \textbf{Bank Details:} Bank Name, Account No., IFSC / SWIFT};
+    \node[uibox, text width=7.5cm, right=0.5cm of v1] (e1) {\textbf{Equipment \& Port Screen}\\
+    \pin{E1} \textbf{Equipment Code \& Name:} Standard catalog item\\
+    \pin{E2} \textbf{HSN / SAC Code:} 8-digit customs tariff code\\
+    \pin{E3} \textbf{Default GST Rate:} Standard tax slab (e.g., 18\%)\\
+    \pin{E4} \textbf{Port Master:} Seaport / Airport loading \& discharge names};
+\end{tikzpicture}
+\end{webframe}
+
+\section{Parent Company as Internal Vendor \& Logistics Masters}
+
+\begin{notebox}{Issuing Internal Purchase Orders to SRI}
+Because overseas subsidiaries procure specialized Indian machinery through the parent company, \textbf{Sarveksha Realty and Inframine LLP (SRI)} is registered in the Supplier Master with \textit{Is Internal Supplier} enabled and linked to the SRI Company record. When raising an \textbf{Internal PO}, the user selects an overseas subsidiary as the buyer and SRI as the vendor.
+\end{notebox}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Port Master:} Maintains standardized ports of loading (such as \textit{Mundra}, \textit{JNPT}, \textit{Mumbai}) and ports of discharge (such as \textit{Freetown}, \textit{Conakry}, \textit{Douala}, \textit{Durban}).
+    \item \textbf{Customs House Agent (CHA):} Authorized customs brokers handling export clearance and port documentation can be linked directly to the Purchase Order.
+\end{itemize}
+
+% -------------------------------------------------------------------------
+% CHAPTER 5
+% -------------------------------------------------------------------------
+\chapter{Preparing and Approving a Purchase Order}
+
+The \textbf{Vendor Purchase Order} is the central governing document of Sarveksha ERP. All downstream invoices, proforma documents, and bank payments are controlled by and linked back to an Approved PO.
+
+\section{Three-Stage PO Approval Workflow Flowchart}
+
+Figure~\ref{fig:po_workflow} illustrates the mandatory three-stage approval pipeline. Outgoing email server setup is \textbf{not required} to advance or approve POs; workflow actions operate independently in the portal.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.9cm and 1.1cm]
+    \node (st1) [startstop] {\textbf{1. Draft}\\(\texttt{SRIPO-\#\#\#\#})\\Role: PO Generator};
+    \node (st2) [process, right=of st1] {\textbf{2. Generated}\\(Yet to be Verified)\\Role: PO Verifier};
+    \node (st3) [process, right=of st2] {\textbf{3. Verified}\\(Yet to be Approved)\\Role: PO Approver};
+    \node (st4) [startstop, right=of st3] {\textbf{4. Approved}\\(\texttt{SRIPOREF-\#\#\#\#})\\Downstream Unlocked};
+
+    \draw [arrow] (st1) -- node[above, font=\scriptsize\bfseries]{Generate PO} (st2);
+    \draw [arrow] (st2) -- node[above, font=\scriptsize\bfseries]{Verify} (st3);
+    \draw [arrow] (st3) -- node[above, font=\scriptsize\bfseries]{Approve} (st4);
+
+    \draw [backarrow] (st2.south) to[bend left=25] node[below, font=\scriptsize]{Send Back} (st1.south);
+    \draw [backarrow] (st3.south) to[bend left=25] node[below, font=\scriptsize]{Send Back} (st2.south);
+\end{tikzpicture}%
+}
+\caption{Three-Stage Purchase Order Approval Workflow}
+\label{fig:po_workflow}
+\end{figure}
+
+\section{Screen Layout \& Automatic Calculation Dataflow}
+
+\begin{webframe}{Buying $\rightarrow$ Vendor Purchase Order}{Order Creation \& Review}
+\begin{tikzpicture}[node distance=0.35cm]
+    \node[uibox, text width=7.5cm] (p1) {\pin{PO1} \textbf{PO Type:} Vendor PO (External) or Internal PO\\
+    \pin{PO2} \textbf{Company \& Vendor:} Buyer entity \& supplier\\
+    \pin{PO3} \textbf{Currency:} Auto-enforced (INR or USD)\\
+    \pin{PO4} \textbf{Quotation Table:} Optional vendor PDF quotes};
+    \node[uibox, text width=7.5cm, right=0.5cm of p1] (p2) {\pin{PO5} \textbf{Equipment Table:} Items, Qty, Rate, Discount, Tax\\
+    \pin{PO6} \textbf{Logistics:} Loading/Discharge Ports, Shipment Type\\
+    \pin{PO7} \textbf{Payment Terms \& Advance \%:} Milestone breakdown\\
+    \pin{PO8} \textbf{Financial Progress Card:} Total, Paid, Pending Balance};
+\end{tikzpicture}
+\end{webframe}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.8cm and 1.0cm]
+    \node (inp) [process] {Line Item Input:\\Quantity $\times$ Rate\\$-$ Discount \%};
+    \node (tax) [process, right=of inp] {Tax / Margin Check:\\India: Add GST\\Overseas / Internal: 0\% Tax};
+    \node (log) [process, right=of tax] {Add Logistics:\\Freight, Insurance,\\Packaging, Other};
+    \node (tot) [startstop, right=of log] {Grand Total \&\\Live Balance Card\\Calculated};
+
+    \draw [dataarrow] (inp) -- (tax);
+    \draw [dataarrow] (tax) -- (log);
+    \draw [dataarrow] (log) -- (tot);
+\end{tikzpicture}%
+}
+\caption{Automatic Order Value and Tax Calculation Flow}
+\label{fig:po_calc}
+\end{figure}
+
+\section{Logistics, Quotation Evidence \& Print Rules}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Shipment Types:} Users can select \textit{Containerized} (specifying \textit{20 GP}, \textit{40 GP}, \textit{40 HQ}, or \textit{Shipper Owned Container}), \textit{Flat Rack}, \textit{Oversized (ODC)}, \textit{Air Freight}, or \textit{Break Bulk}.
+    \item \textbf{Notify Party:} Internal POs automatically default the Notify Party to \textbf{Globe Multitrade and Service LLC}, which can be adjusted if needed.
+    \item \textbf{Quotation PDF Stitching:} Any vendor quotation PDFs uploaded in Section B are automatically appended to the final downloadable PO PDF packet for audit completeness.
+    \item \textbf{Internal PO Print Format:} Uses the issuing subsidiary's letterhead, displays line amounts with the internal margin included cleanly in one figure, and omits domestic Indian jurisdiction and export-boilerplate clauses.
+    \item \textbf{Cancelled Document Audit:} Cancelled Purchase Orders remain printable with a clear cancellation watermark for historical audit verification.
+\end{itemize}
+
+% -------------------------------------------------------------------------
+% CHAPTER 6
+% -------------------------------------------------------------------------
+\chapter{Preparing a Proforma Invoice (PI)}
+
+A \textbf{Proforma Invoice (PI)} is generated directly from an Approved Purchase Order when an inter-company export billing schedule or advance commercial quotation is required.
+
+\section{Proforma Invoice Generation \& Validation Flowchart}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.85cm and 1.0cm]
+    \node (pi0) [startstop] {Approved PO\\(\texttt{SRIPOREF-\#\#\#\#})};
+    \node (pi1) [decision, right=of pi0] {Active PI\\Exists?};
+    \node (pi2) [process, right=of pi1] {Click \textbf{Generate PI}\\Copy Line Items\\\& Port Details};
+    \node (pi3) [decision, right=of pi2] {Margin\\5\%--30\%?};
+    \node (pi4) [startstop, right=of pi3] {Save \texttt{SRI/PI/...}\\Print PDF};
+
+    \node (vw) [docnode, below=0.9cm of pi1] {Click \textbf{View PI}\\Open Existing Record};
+    \node (err) [process, below=0.9cm of pi3] {Block Save:\\Adjust Margin \%};
+
+    \draw [arrow] (pi0) -- (pi1);
+    \draw [arrow] (pi1) -- node[above, font=\scriptsize\bfseries]{No} (pi2);
+    \draw [arrow] (pi1) -- node[right, font=\scriptsize\bfseries]{Yes} (vw);
+    \draw [arrow] (pi2) -- (pi3);
+    \draw [arrow] (pi3) -- node[above, font=\scriptsize\bfseries]{Yes} (pi4);
+    \draw [backarrow] (pi3) -- node[right, font=\scriptsize\bfseries]{No} (err);
+    \draw [backarrow] (err.west) -| (pi2.south);
+\end{tikzpicture}%
+}
+\caption{Proforma Invoice Generation and Policy Validation Flow}
+\label{fig:pi_flow}
+\end{figure}
+
+\section{Screen Layout \& Marked Fields (Proforma Invoice)}
+
+\begin{webframe}{Approved PO $\rightarrow$ Generate PI}{Proforma Invoice Form}
+\begin{tikzpicture}[node distance=0.35cm]
+    \node[uibox, text width=7.5cm] (f1) {\pin{PI1} \textbf{Linked Purchase Order:} Auto-locked to \texttt{SRIPOREF}\\
+    \pin{PI2} \textbf{Issuing \& Receiving Entities:} Buyer \& Seller details\\
+    \pin{PI3} \textbf{Currency:} Matches source Purchase Order};
+    \node[uibox, text width=7.5cm, right=0.5cm of f1] (f2) {\pin{PI4} \textbf{Service Margin (\%):} Strictly validated between 5\% and 30\%\\
+    \pin{PI5} \textbf{Banking Coordinates:} Beneficiary bank instructions\\
+    \pin{PI6} \textbf{Print Export:} Generates formal Proforma PDF};
+\end{tikzpicture}
+\end{webframe}
+
+\begin{rulebox}{One-to-One Active PI Control}
+Only one active Proforma Invoice is allowed per Purchase Order to prevent duplicate billing. If a Proforma Invoice already exists, the button automatically changes from \textbf{Generate PI} to \textbf{View PI}.
+\end{rulebox}
+
+% -------------------------------------------------------------------------
+% CHAPTER 7
+% -------------------------------------------------------------------------
+\chapter{Preparing a Purchase Invoice (Vendor Bill)}
+
+A \textbf{Purchase Invoice} represents the vendor's official tax bill or commercial claim against delivered equipment or services. It records the financial liability in the company's Accounts Payable ledger.
+
+\section{Purchase Invoice Creation \& General Ledger Posting Flowchart}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.85cm and 1.0cm]
+    \node (b0) [startstop] {Approved PO\\(\texttt{SRIPOREF-\#\#\#\#})};
+    \node (b1) [process, right=of b0] {Accounts Clerk:\\Click \textbf{Create Bill}\\on Approved PO};
+    \node (b2) [process, right=of b1] {Verify Vendor Bill No.,\\Bill Date \& Attach\\Vendor Invoice Scan};
+    \node (b3) [process, right=of b2] {Accounts Manager:\\Review Taxes \&\\Click \textbf{Submit}};
+    \node (b4) [startstop, right=of b3] {Liability Booked\\Accounts Payable\\\& GST Recorded};
+
+    \draw [arrow] (b0) -- (b1);
+    \draw [arrow] (b1) -- (b2);
+    \draw [arrow] (b2) -- (b3);
+    \draw [arrow] (b3) -- (b4);
+\end{tikzpicture}%
+}
+\caption{Purchase Invoice Creation and Ledger Posting Flowchart}
+\label{fig:pinv_flow}
+\end{figure}
+
+\section{Screen Layout \& Marked Fields (Purchase Invoice)}
+
+\begin{webframe}{Approved PO $\rightarrow$ Create Purchase Invoice}{Vendor Bill Form}
+\begin{tikzpicture}[node distance=0.35cm]
+    \node[uibox, text width=7.5cm] (i1) {\pin{INV1} \textbf{Supplier:} Copied automatically from Approved PO\\
+    \pin{INV2} \textbf{Vendor Bill No. \& Date:} Reference printed on supplier bill\\
+    \pin{INV3} \textbf{Item \& Tax Breakdown:} Matches PO rates \& GST};
+    \node[uibox, text width=7.5cm, right=0.5cm of i1] (i2) {\pin{INV4} \textbf{Advance Allocation:} Links prior advance payments\\
+    \pin{INV5} \textbf{Net Payable Balance:} Remaining amount due to vendor\\
+    \pin{INV6} \textbf{Status:} Draft (Clerk) $\rightarrow$ Unpaid / Paid (Manager)};
+\end{tikzpicture}
+\end{webframe}
+
+\section{Purchase Invoice vs. Payment Entry — Key Differences}
+
+\begin{cautionbox}{Manual Creation from List View Disabled}
+The \textbf{+ Add Purchase Invoice} and \textbf{+ Add Payment Entry} buttons on the main list screens are intentionally hidden. Both documents must be generated directly from an \textbf{Approved Purchase Order} so that vendor bank details, currencies, and contract references are never mismatched.
+\end{cautionbox}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+\textbf{Dimension} & \textbf{Purchase Invoice (Vendor Bill)} & \textbf{Payment Entry (Payment Voucher)} \\
+\midrule
+\textbf{Business Meaning} & ``What we owe the vendor'' (Liability booking). & ``Money actually transferred to the vendor'' (Bank settlement). \\
+\textbf{Accounting Effect} & Increases Expense/Asset and increases Accounts Payable (Creditors). & Decreases Company Bank balance and reduces Accounts Payable. \\
+\textbf{Tax Impact} & Records GST and Input Tax Credit eligibility. & Does not create tax; settles the net payable amount. \\
+\textbf{When Created} & When the vendor submits an official bill or goods are received. & When funds are released (advance, milestone, or final balance). \\
+\bottomrule
+\end{tabularx}
+\caption{Comparison Between Purchase Invoice and Payment Entry}
+\end{table}
+
+% -------------------------------------------------------------------------
+% CHAPTER 8
+% -------------------------------------------------------------------------
+\chapter{Preparing Payment Entries \& Advance Reconciliation}
+
+Every transfer of funds—whether an initial booking advance, a milestone installment, or a final invoice settlement—is recorded through a \textbf{Payment Entry} generated from the Approved Purchase Order.
+
+\section{Dual-Path Payment Entry \& Approval Flowchart}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.85cm and 1.0cm]
+    \node (p0) [startstop] {Approved PO\\Sections I \& J};
+    \node (p1) [decision, right=of p0] {Payment\\Type?};
+    \node (p2a) [process, right=of p1, yshift=0.75cm] {Advance / Milestone\\Generated Directly\\Against PO Schedule};
+    \node (p2b) [process, right=of p1, yshift=-0.75cm] {Against Vendor Bill\\Linked to Submitted\\Purchase Invoice};
+    \node (p3) [process, right=of p1, xshift=4.1cm] {Accounts Clerk:\\Verify Amount, Bank\\\& Mode $\rightarrow$ Save Draft};
+    \node (p4) [startstop, right=of p3] {Accounts Manager:\\\textbf{Submit} Voucher\\Proof PDF Attached};
+
+    \draw [arrow] (p0) -- (p1);
+    \draw [arrow] (p1) |- (p2a);
+    \draw [arrow] (p1) |- (p2b);
+    \draw [arrow] (p2a) -| (p3);
+    \draw [arrow] (p2b) -| (p3);
+    \draw [arrow] (p3) -- (p4);
+\end{tikzpicture}%
+}
+\caption{Dual-Path Payment Entry Creation and Approval Flow}
+\label{fig:pe_flow}
+\end{figure}
+
+\section{Live Pending Balance \& Advance Reconciliation Dataflow}
+
+As shown in Figure~\ref{fig:pe_balance}, the Purchase Order tracks both cleared payments and pending drafts in real time so that duplicate payments cannot be issued by mistake.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.8cm and 1.0cm]
+    \node (gt) [process] {\textbf{PO Grand Total}\\Total Contract Value};
+    \node (dr) [process, right=of gt] {\textbf{Draft Payments}\\Reserved in Pending\\Payment Entries};
+    \node (cl) [process, right=of dr] {\textbf{Cleared Payments}\\Submitted Bank\\Transfers};
+    \node (rm) [startstop, right=of cl] {\textbf{Remaining Balance}\\Total $-$ (Draft + Cleared)\\Live on PO Card};
+
+    \draw [dataarrow] (gt) -- (dr);
+    \draw [dataarrow] (dr) -- (cl);
+    \draw [dataarrow] (cl) -- (rm);
+\end{tikzpicture}%
+}
+\caption{Real-Time Pending Balance and Advance Tracking Flow}
+\label{fig:pe_balance}
+\end{figure}
+
+\section{Screen Layout \& Marked Fields (Payment Entry)}
+
+\begin{webframe}{Approved PO $\rightarrow$ Payment Schedule (Sections I \& J)}{Payment Voucher Form}
+\begin{tikzpicture}[node distance=0.35cm]
+    \node[uibox, text width=7.5cm] (e1) {\pin{PE1} \textbf{Payment Type:} Pay (Outgoing Vendor Settlement)\\
+    \pin{PE2} \textbf{Party Type \& Party:} Supplier (Locked to PO Vendor)\\
+    \pin{PE3} \textbf{Paid Amount \& Currency:} Matches milestone \& PO currency};
+    \node[uibox, text width=7.5cm, right=0.5cm of e1] (e2) {\pin{PE4} \textbf{Company Bank Account:} Source account for remittance\\
+    \pin{PE5} \textbf{Bank Reference / UTR No.:} Entered upon transfer\\
+    \pin{PE6} \textbf{Linked PO / Invoice:} Automatically reconciles balance};
+\end{tikzpicture}
+\end{webframe}
+
+\begin{notebox}{Automatic Payment Proof Archival}
+Once the Accounts Manager submits a Payment Entry, the system updates the payment progress bar on the parent Purchase Order (Sections I \& J) and attaches the official Payment Voucher reference directly to the PO audit history.
+\end{notebox}
+
+% -------------------------------------------------------------------------
+% CHAPTER 9
+% -------------------------------------------------------------------------
+\chapter{Troubleshooting \& Quick Reference}
+
+\section{Diagnostic Decision Flowchart}
+
+Figure~\ref{fig:trouble} provides a rapid visual checklist to resolve common operational blocks without IT intervention.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.8cm and 0.9cm]
+    \node (t0) [startstop] {Issue\\Encountered};
+    \node (t1) [decision, right=of t0] {Action Button\\Missing?};
+    \node (t2) [decision, right=of t1] {Currency / Tax\\Locked?};
+    \node (t3) [decision, right=of t2] {Balance Not\\Updated?};
+    \node (t4) [decision, right=of t3] {PI Margin\\Blocked?};
+
+    \node (a1) [process, below=0.9cm of t1] {Verify User Role\\in Chapter 3};
+    \node (a2) [process, below=0.9cm of t2] {Check Company \&\\Vendor Country Policy};
+    \node (a3) [process, below=0.9cm of t3] {Refresh Page \&\\Check Draft Payments};
+    \node (a4) [process, below=0.9cm of t4] {Enter Margin\\Between 5\% \& 30\%};
+
+    \draw [arrow] (t0) -- (t1);
+    \draw [arrow] (t1) -- node[above, font=\scriptsize]{No} (t2);
+    \draw [arrow] (t2) -- node[above, font=\scriptsize]{No} (t3);
+    \draw [arrow] (t3) -- node[above, font=\scriptsize]{No} (t4);
+
+    \draw [arrow] (t1) -- node[right, font=\scriptsize\bfseries]{Yes} (a1);
+    \draw [arrow] (t2) -- node[right, font=\scriptsize\bfseries]{Yes} (a2);
+    \draw [arrow] (t3) -- node[right, font=\scriptsize\bfseries]{Yes} (a3);
+    \draw [arrow] (t4) -- node[right, font=\scriptsize\bfseries]{Yes} (a4);
+\end{tikzpicture}%
+}
+\caption{Rapid Operational Troubleshooting Decision Flow}
+\label{fig:trouble}
+\end{figure}
+
+\section{Common Operational Issues \& Resolutions}
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{l X X}
+\toprule
+\textbf{Symptom} & \textbf{Root Cause} & \textbf{Resolution} \\
+\midrule
+Cannot see \textbf{Verify} or \textbf{Approve} button & Logged-in user lacks the required workflow role. & Assign \textit{PO Verifier} or \textit{PO Approver} in the User Account screen. \\
+Cannot add blank Payment Entry or Invoice & Manual list-view creation is disabled by design. & Open the \textbf{Approved PO} and generate the Invoice or Payment from there. \\
+Tax shows 0\% on an order & Buyer is an overseas subsidiary, or it is an Internal PO / foreign vendor order. & Expected behavior under Group Tax Policy (Chapter 2). \\
+Cannot generate second Proforma Invoice & One-to-one active PI limit is enforced per PO. & Click \textbf{View PI} on the PO, or cancel the existing PI before creating a new one. \\
+Remaining PO balance did not drop & Payment Entry is not linked or browser cache is stale. & Refresh the PO form; verify the Payment Entry references the exact \texttt{SRIPOREF}. \\
+\bottomrule
+\end{tabularx}
+\caption{Quick Reference Troubleshooting Matrix}
+\end{table}
+
+% =========================================================================
+% GLOSSARY
+% =========================================================================
+\chapter*{Glossary of Terms}
+\addcontentsline{toc}{chapter}{Glossary of Terms}
+
+\begin{description}[leftmargin=1.5em, style=nextline]
+    \item[Approved PO (\texttt{SRIPOREF})] A legally finalized Purchase Order signed off by the PO Approver, unlocking Proforma Invoices, Vendor Bills, and Payments.
+    \item[Customs House Agent (CHA)] A licensed customs broker managing import/export port clearance and statutory documentation.
+    \item[General Ledger (GL)] The official master accounting record of a company where all submitted Purchase Invoices and Payment Entries are permanently posted.
+    \item[GST (CGST / SGST / IGST)] Indian Goods and Services Tax applied strictly to domestic purchases made by SRI from Indian vendors.
+    \item[HSN / SAC Code] Standardized 8-digit Harmonized System of Nomenclature tariff code classifying equipment for taxation and customs export.
+    \item[Incoterms] International commercial shipping terms (such as FOB, CIF, EXW) defining buyer and seller responsibilities for freight and insurance.
+    \item[Internal Purchase Order] An order placed by an overseas Sarveksha subsidiary to SRI (acting as an internal vendor) in US Dollars with 0\% tax.
+    \item[Notify Party] The entity designated on shipping documents to be alerted when cargo arrives at the port of discharge (defaults to Globe Multitrade on Internal POs).
+    \item[Payment Entry] An official bank/cash settlement voucher recording actual money transferred to a vendor.
+    \item[Proforma Invoice (PI)] An export/inter-company commercial invoice generated from an Approved PO incorporating a regulated 5\%--30\% service margin.
+    \item[Purchase Invoice] An official vendor bill recording Accounts Payable liability and tax credits before or alongside payment settlement.
+    \item[Segregation of Duties (SoD)] An internal audit principle ensuring no single user can initiate, verify, approve, and pay for the same order.
+\end{description}
+
+\end{document}
