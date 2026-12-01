@@ -355,6 +355,12 @@ def setup_letterheads():
             "footer": '<div style="text-align:center; font-size:9px; color:#666; border-top:1px solid #ccc; padding-top:4px; margin-top:4px;"><strong>Sarveksha Realty &amp; Inframine LLP</strong><br>Sparsh 303, Plot 101-102, Sec 44 Seawoods, Navi Mumbai, 400706 | Phone: (+91) 9769008220 | Email: sudheerg@sarveksha.com<br>Infrastructure; Building and Public Works; Mining and Terch Services | LLPIN: ACS-0698 | GSTIN: 27AFTFS2557J1Z8</div>',
             "is_default": 1,
         },
+        {
+            "name": "Odhav Holdings",
+            "image": "/files/letterhead_odhav_holdings.png",
+            "footer": '<div style="text-align:center; font-size:9px; color:#666; border-top:1px solid #ccc; padding-top:4px; margin-top:4px;"><strong>Odhav Holdings</strong><br>No. 45s Off Regent Road Tankyard, Wilberforce Barracks, Freetown, Sierra Leone | Phone: +232 74899999 | Email: nikhil@omisau.com</div>',
+            "is_default": 0,
+        },
     ]
 
     for lh in letter_heads:
@@ -377,6 +383,9 @@ def setup_letterheads():
         doc.footer = lh["footer"]
         doc.flags.ignore_permissions = True
         doc.save()
+
+    if frappe.db.exists("Company", "Odhav Holdings") and frappe.db.exists("Letter Head", "Odhav Holdings"):
+        frappe.db.set_value("Company", "Odhav Holdings", "default_letter_head", "Odhav Holdings")
 
     frappe.db.commit()
 

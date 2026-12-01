@@ -1,5 +1,21 @@
 frappe.ui.form.on("Purchase Invoice", {
 	refresh(frm) {
+		if (frm.doc.vendor_purchase_order) {
+			frm.set_df_property("currency", "read_only", 1);
+			frm.set_df_property("price_list_currency", "read_only", 1);
+			frappe.db.get_value("Vendor Purchase Order", frm.doc.vendor_purchase_order, "currency").then((r) => {
+				const po_cur = r && r.message && r.message.currency;
+				if (po_cur && frm.doc.docstatus === 0) {
+					if (frm.doc.currency !== po_cur) {
+						frm.set_value("currency", po_cur);
+					}
+					if (frm.doc.price_list_currency !== po_cur) {
+						frm.set_value("price_list_currency", po_cur);
+					}
+				}
+			});
+		}
+
 		const roles = frappe.user_roles || [];
 		const can_create_payment_entry =
 			roles.includes("Accounts Manager") ||

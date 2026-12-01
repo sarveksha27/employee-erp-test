@@ -107,6 +107,24 @@ This document is specifically crafted for **AI Coding Agents** and **Incoming En
   - **Cross-Device & Cloud User Provisioning**: In `install.py` and via a new migration patch `sarveksha_erp.patches.provision_users`, codified automatic provisioning of the 6 standard user accounts (`admin@sarveksha.com`, `po_generator@sarveksha.com`, `po_verifier@sarveksha.com`, `po_approver@sarveksha.com`, `vendor_manager@sarveksha.com`, `master_manager@sarveksha.com`) with all necessary permissions and default password `admin`.
 - **Why**: Speeds up emergency procurement by removing blocking quotation barriers, and ensures seamless onboarding when cloning the repository to another developer machine or deploying on Frappe Cloud.
 
+### Phase 12: Payment Terms Engine, PO-Linked Payments, Currency Policy & Formal Documentation
+- **Commit Range**: `f71b078` -> `7f47916`
+- **What Was Done**:
+  - **Payment Terms & Milestone Engine**: Implemented `vpo_payment_terms.py`, `payment_terms_validator.py`, `bill_schedule_mapper.py`, `milestone_payment_entry.py`, and `vendor_milestone_aging` report.
+  - **PO-Linked Payment Generator (`payment_generator.py`)**: Enabled generating advance, milestone, and balance `Payment Entry` vouchers directly from Approved POs, with live draft + cleared payment rollup in `payment_entry_events.py`.
+  - **Optional Email & Inline PDF Assets**: Removed mandatory outgoing SMTP blocking on workflow transitions and added `_inline_local_assets_for_pdf()` in `pdf_handler.py` for reliable Docker `wkhtmltopdf` rendering.
+  - **Group Currency & Tax Governance**: Added `Sarveksha Realty and Inframine LLP` as an active internal supplier; enforced `INR + GST` for SRI domestic orders, `USD + 0% Tax` for SRI foreign vendor orders and overseas subsidiary external POs, and `USD + 0% Tax + 5% margin` for Internal POs.
+  - **List-View Governance & Formal Manual**: Hid manual `+ Add Purchase Invoice` and `+ Add Payment Entry` list-view buttons; authored `docs/Sarveksha_ERP_Formal_Documentation.tex` and `docs/Sarveksha_ERP_Formal_Documentation.pdf`.
+- **Why**: Eliminates currency/tax mismatches across jurisdictions, prevents orphaned accounting vouchers, and provides formal non-technical SOP documentation.
+
+### Phase 13: Post-Approval Tax Verification Flow, Odhav Letterhead & Visual Purchase Invoice Hiding
+- **Current Working Tree (Post-`7f47916`)**:
+  - **Odhav Holdings Letterhead**: Rendered `letterhead_odhav_holdings.png` from `datasets-needed/Odhav Holding Letter Head.docx`, registered it in `install.py`, and linked it to Company `Odhav Holdings`.
+  - **Post-Approval Tax & Payment Initiation Flow**: Added `clerk_verify_taxes_and_forward`, `clerk_send_back_po`, `reforward_po_to_clerk`, `manager_send_payment_details_to_clerk`, and `manager_send_back_to_clerk` in `vendor_purchase_order.py` + `vendor_purchase_order.js` (with `manager_payment_details` JSON field). Accounts Clerk verifies PO taxes (internal & external, no supplier invoice needed) or sends back with mandatory comments; Accounts Manager records bank payment details and sends them to Clerk; Clerk initiates the pre-filled Payment Entry ticket.
+  - **Advance `0%` / `30%` Bug Fix**: Removed the hardcoded `0.3` (`30%`) fallback in `show_payment_entry_generator_dialog()` and hid the `Advance Payment` option when `advance_percentage == 0`.
+  - **Purchase Invoice Currency Lock & Visual Hiding**: Locked PO-linked Purchase Invoices to the exact PO currency (`vendor_purchase_order.py`, `purchase_invoice.js`); fixed `recalculate_po_payment_status()` in `payment_entry_events.py` to preserve post-approval states and avoid double-counting; hid Purchase Invoice fields/buttons on the PO form and hid `Purchase Invoice` in `payment_tracking.json` sidebar while preserving all backend code.
+- **Why**: Aligns post-approval accounting handoffs with actual finance operations, removes currency/advance bugs, and simplifies the UI around PO-driven Payment Entries.
+
 ---
 
 ## 2. Critical Architecture Rules for Future AI Agents

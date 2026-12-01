@@ -1251,7 +1251,7 @@ def _get_item_code_for_equipment(item):
     )
 
 
-def calculate_vendor_po_payment_rollup(is_forwarded, invoices):
+def calculate_vendor_po_payment_rollup(is_forwarded, invoices, current_status=None):
     active_invoices = [invoice for invoice in invoices if int(invoice.get("docstatus") or 0) != 2]
     submitted_invoices = [invoice for invoice in active_invoices if int(invoice.get("docstatus") or 0) == 1]
     billed_amount = sum(flt(invoice.get("grand_total")) for invoice in submitted_invoices)
@@ -1259,6 +1259,13 @@ def calculate_vendor_po_payment_rollup(is_forwarded, invoices):
         sum(flt(invoice.get("outstanding_amount")) for invoice in submitted_invoices), 0
     )
     paid_amount = max(billed_amount - outstanding_amount, 0)
+
+    preserved_states = (
+        "Pending Tax Verification",
+        "Returned by Accounts Clerk",
+        "Forwarded to Accounts Manager",
+        "Payment Details Sent to Clerk",
+    )
 
     if billed_amount > 0 and outstanding_amount <= 0:
         payment_status = "Fully Paid"
@@ -1272,6 +1279,9 @@ def calculate_vendor_po_payment_rollup(is_forwarded, invoices):
     elif active_invoices:
         payment_status = "Pending"
         payment_workflow_status = "Bill Draft"
+    elif current_status in preserved_states:
+        payment_status = "Pending"
+        payment_workflow_status = current_status
     elif is_forwarded:
         payment_status = "Pending"
         payment_workflow_status = "Forwarded for Payment"
@@ -1352,6 +1362,155 @@ def forward_vendor_purchase_order_for_payment(po_name, invoice_file, invoice_num
     return {"name": po.name, "payment_workflow_status": "Forwarded for Payment"}
 
 
+def _check_post_approval_po(po_name):
+    po = frappe.get_doc("Vendor Purchase Order", po_name)
+    if po.docstatus != 1 or po.workflow_state != "Approved":
+        frappe.throw(_("This action is only allowed on an Approved Purchase Order."), frappe.ValidationError)
+    return po
+
+
+def _require_role(allowed_roles, error_msg):
+    roles = set(frappe.get_roles(frappe.session.user))
+    if frappe.session.user != "Administrator" and not roles.intersection(allowed_roles):
+        frappe.throw(_(error_msg), frappe.PermissionError)
+
+
+@frappe.whitelist()
+def clerk_verify_taxes_and_forward(po_name, remarks=None):
+    """Accounts Clerk verifies PO taxes (Internal or External, no supplier invoice required) and forwards to Accounts Manager."""
+    _require_role({"Accounts Clerk", "System Manager"}, "Only an Accounts Clerk can verify taxes and forward to the Accounts Manager.")
+    po = _check_post_approval_po(po_name)
+    if po.payment_workflow_status not in (None, "", "Not Forwarded", "Pending Tax Verification"):
+        frappe.throw(_("This Purchase Order is not awaiting tax verification."), frappe.ValidationError)
+
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {
+            "payment_workflow_status": "Forwarded to Accounts Manager",
+            "payment_forwarded_by": frappe.session.user,
+            "payment_forwarded_on": frappe.utils.now_datetime(),
+        },
+        update_modified=True,
+    )
+    msg = _("Taxes verified by Accounts Clerk and forwarded to Accounts Manager.")
+    if remarks and remarks.strip():
+        msg += f" — {remarks.strip()}"
+    po.add_comment("Comment", msg)
+    po.notify_update()
+    return {"name": po.name, "payment_workflow_status": "Forwarded to Accounts Manager"}
+
+
+@frappe.whitelist()
+def clerk_send_back_po(po_name, reason):
+    """Accounts Clerk sends an Approved PO back with mandatory comment if tax or commercial errors are found."""
+    _require_role({"Accounts Clerk", "System Manager"}, "Only an Accounts Clerk can send back this Purchase Order.")
+    if not reason or not reason.strip():
+        frappe.throw(_("Please provide a reason in the comment box before sending back."), frappe.ValidationError)
+    po = _check_post_approval_po(po_name)
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {
+            "payment_workflow_status": "Returned by Accounts Clerk",
+            "verifier_comments": reason.strip(),
+        },
+        update_modified=True,
+    )
+    po.add_comment("Comment", _("Returned by Accounts Clerk: {0}").format(reason.strip()))
+    po.notify_update()
+    return {"name": po.name, "payment_workflow_status": "Returned by Accounts Clerk"}
+
+
+@frappe.whitelist()
+def reforward_po_to_clerk(po_name):
+    """Procurement/Approver re-forwards a returned PO back to Accounts Clerk for tax verification."""
+    _require_role(
+        {"PO Approver", "PO Verifier", "PO Generator", "Purchase Manager", "System Manager"},
+        "You do not have permission to re-forward this Purchase Order to the Accounts Clerk.",
+    )
+    po = _check_post_approval_po(po_name)
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {"payment_workflow_status": "Pending Tax Verification"},
+        update_modified=True,
+    )
+    po.add_comment("Comment", _("Re-forwarded to Accounts Clerk for tax verification."))
+    po.notify_update()
+    return {"name": po.name, "payment_workflow_status": "Pending Tax Verification"}
+
+
+@frappe.whitelist()
+def manager_send_payment_details_to_clerk(po_name, payment_date, mode_of_payment, paid_from, reference_no, amount, notes=None):
+    """Accounts Manager records payment details after making payment and sends them to Accounts Clerk to initiate the Payment Entry."""
+    _require_role({"Accounts Manager", "System Manager"}, "Only an Accounts Manager can send payment details to the Accounts Clerk.")
+    po = _check_post_approval_po(po_name)
+    if po.payment_workflow_status != "Forwarded to Accounts Manager":
+        frappe.throw(_("This Purchase Order has not been forwarded to the Accounts Manager."), frappe.ValidationError)
+
+    amt = flt(amount, 2)
+    if amt <= 0:
+        frappe.throw(_("Payment amount must be greater than zero."), frappe.ValidationError)
+    if not (reference_no or "").strip() or not payment_date or not mode_of_payment or not paid_from:
+        frappe.throw(_("Payment date, mode of payment, bank account, and reference number are required."), frappe.ValidationError)
+
+    import json
+    details = {
+        "payment_date": str(payment_date),
+        "mode_of_payment": mode_of_payment,
+        "paid_from": paid_from,
+        "reference_no": reference_no.strip(),
+        "amount": amt,
+        "notes": (notes or "").strip(),
+        "sent_by": frappe.session.user,
+        "sent_on": str(frappe.utils.now_datetime()),
+    }
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {
+            "manager_payment_details": json.dumps(details),
+            "payment_workflow_status": "Payment Details Sent to Clerk",
+        },
+        update_modified=True,
+    )
+    po.add_comment(
+        "Comment",
+        _("Payment details sent to Accounts Clerk by {0}: {1} {2} via {3} (Ref: {4} on {5}).").format(
+            frappe.session.user,
+            po.currency or "USD",
+            amt,
+            mode_of_payment,
+            reference_no.strip(),
+            payment_date,
+        ),
+    )
+    po.notify_update()
+    return {"name": po.name, "payment_workflow_status": "Payment Details Sent to Clerk", "details": details}
+
+
+@frappe.whitelist()
+def manager_send_back_to_clerk(po_name, reason):
+    """Accounts Manager sends a PO back to Accounts Clerk with a comment."""
+    _require_role({"Accounts Manager", "System Manager"}, "Only an Accounts Manager can send this back to the Accounts Clerk.")
+    if not reason or not reason.strip():
+        frappe.throw(_("Please provide a reason in the comment box before sending back."), frappe.ValidationError)
+    po = _check_post_approval_po(po_name)
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {
+            "payment_workflow_status": "Pending Tax Verification",
+            "verifier_comments": reason.strip(),
+        },
+        update_modified=True,
+    )
+    po.add_comment("Comment", _("Sent back to Accounts Clerk by Accounts Manager: {0}").format(reason.strip()))
+    po.notify_update()
+    return {"name": po.name, "payment_workflow_status": "Pending Tax Verification"}
+
+
 @frappe.whitelist()
 def make_purchase_invoice_from_vendor_purchase_order(source_name, target_doc=None):
     _require_finance_user()
@@ -1359,7 +1518,12 @@ def make_purchase_invoice_from_vendor_purchase_order(source_name, target_doc=Non
     po.check_permission("read")
     if po.docstatus == 2 or po.workflow_state == "Cancelled":
         frappe.throw(_("Cancelled Purchase Orders cannot be billed."), frappe.ValidationError)
-    if po.payment_workflow_status not in ("Forwarded for Payment", "Bill Draft"):
+    if po.payment_workflow_status not in (
+        "Forwarded for Payment",
+        "Forwarded to Accounts Manager",
+        "Payment Details Sent to Clerk",
+        "Bill Draft",
+    ):
         frappe.throw(_("This Purchase Order has not been forwarded for payment."), frappe.ValidationError)
 
     existing_invoice = frappe.db.get_value(
@@ -1374,11 +1538,46 @@ def make_purchase_invoice_from_vendor_purchase_order(source_name, target_doc=Non
         _get_item_code_for_equipment(item)
 
     def postprocess(source, target):
+        po_currency = source.currency or "USD"
+        company_currency = frappe.db.get_value("Company", source.company, "default_currency") or po_currency
+        if po_currency == company_currency:
+            conv_rate = 1.0
+        else:
+            conv_rate = flt(source.exchange_rate)
+            if conv_rate <= 0 or (conv_rate == 1.0 and po_currency != company_currency):
+                try:
+                    from erpnext.setup.utils import get_exchange_rate
+                    conv_rate = flt(get_exchange_rate(po_currency, company_currency)) or 1.0
+                except Exception:
+                    conv_rate = 1.0
+
         target.vendor_purchase_order = source.name
         target.bill_no = source.supplier_invoice_no
         target.bill_date = source.supplier_invoice_date
-        target.currency = source.currency or "USD"
-        target.conversion_rate = flt(source.exchange_rate) or 1.0
+        target.ignore_pricing_rule = 1
+
+        try:
+            target.run_method("set_missing_values")
+        except Exception:
+            pass
+
+        # Enforce exact PO currency everywhere on the Purchase Invoice (no extra/conflicting currencies)
+        target.currency = po_currency
+        target.conversion_rate = conv_rate
+        target.price_list_currency = po_currency
+        target.plc_conversion_rate = conv_rate
+        if target.buying_price_list:
+            pl_cur = frappe.db.get_value("Price List", target.buying_price_list, "currency")
+            if pl_cur and pl_cur != po_currency:
+                matching_pl = frappe.db.get_value("Price List", {"buying": 1, "enabled": 1, "currency": po_currency}, "name")
+                target.buying_price_list = matching_pl or None
+
+        # Ensure credit_to payable account does not conflict with currency
+        if target.credit_to:
+            acc_cur = frappe.db.get_value("Account", target.credit_to, "account_currency")
+            if acc_cur and acc_cur not in (po_currency, company_currency):
+                target.credit_to = frappe.db.get_value("Company", source.company, "default_payable_account") or target.credit_to
+
         for source_item, target_item in zip(source.items, target.items):
             target_item.item_code = _get_item_code_for_equipment(source_item)
             target_item.item_name = source_item.equipment_name or source_item.equipment
@@ -1387,6 +1586,7 @@ def make_purchase_invoice_from_vendor_purchase_order(source_name, target_doc=Non
             )
             target_item.qty = flt(source_item.quantity)
             target_item.rate = flt(source_item.rate)
+            target_item.price_list_rate = flt(source_item.rate)
             target_item.uom = source_item.unit if frappe.db.exists("UOM", source_item.unit) else "Nos"
             target_item.stock_uom = (
                 frappe.db.get_value("Item", target_item.item_code, "stock_uom") or target_item.uom
@@ -1407,7 +1607,6 @@ def make_purchase_invoice_from_vendor_purchase_order(source_name, target_doc=Non
                         frappe.ValidationError,
                     )
         try:
-            target.run_method("set_missing_values")
             target.run_method("calculate_taxes_and_totals")
         except Exception:
             pass
@@ -1456,6 +1655,19 @@ def validate_vendor_purchase_invoice_reference(doc, method=None):
             _("The Purchase Invoice supplier and company must match Vendor Purchase Order {0}.").format(po.name),
             frappe.ValidationError,
         )
+    if po.currency and doc.currency != po.currency:
+        frappe.throw(
+            _("Purchase Invoice currency ({0}) must match Vendor Purchase Order {1} currency ({2}).").format(
+                doc.currency, po.name, po.currency
+            ),
+            frappe.ValidationError,
+        )
+    if doc.buying_price_list:
+        pl_cur = frappe.db.get_value("Price List", doc.buying_price_list, "currency")
+        if pl_cur and po.currency and pl_cur != po.currency:
+            doc.buying_price_list = None
+            doc.price_list_currency = po.currency
+            doc.plc_conversion_rate = doc.conversion_rate or 1.0
 
 
 def recalculate_po_payment_status(po_name):
@@ -1471,7 +1683,11 @@ def recalculate_po_payment_status(po_name):
         fields=["name", "docstatus", "grand_total", "outstanding_amount"],
         order_by="modified desc",
     )
-    rollup = calculate_vendor_po_payment_rollup(bool(getattr(po, "payment_forwarded_on", None)), invoices)
+    rollup = calculate_vendor_po_payment_rollup(
+        bool(getattr(po, "payment_forwarded_on", None)),
+        invoices,
+        current_status=getattr(po, "payment_workflow_status", None),
+    )
     has_submitted_invoice = any(int(invoice.get("docstatus") or 0) == 1 for invoice in invoices)
     rollup["balance_due"] = (
         rollup["outstanding_amount"]

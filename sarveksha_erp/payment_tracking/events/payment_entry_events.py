@@ -247,7 +247,11 @@ def recalculate_po_payment_status(po_name: str):
         calculate_vendor_po_payment_rollup,
     )
 
-    rollup = calculate_vendor_po_payment_rollup(bool(getattr(po, "payment_forwarded_on", None)), invoices)
+    rollup = calculate_vendor_po_payment_rollup(
+        bool(getattr(po, "payment_forwarded_on", None)),
+        invoices,
+        current_status=getattr(po, "payment_workflow_status", None),
+    )
     has_submitted_invoice = any(int(invoice.get("docstatus") or 0) == 1 for invoice in invoices)
 
     rollup["balance_due"] = (
@@ -317,15 +321,22 @@ def recalculate_po_payment_status(po_name: str):
         remarks_conditions.append("remarks LIKE %(po_ref_pat)s")
         sql_params["po_ref_pat"] = f"%{po.ref_number}%"
 
+    exclude_direct_clauses = [
+        "name NOT IN (SELECT parent FROM `tabPayment Entry Reference` WHERE reference_name = %(po_name)s)"
+    ]
+    if frappe.db.has_column("Payment Entry", "vendor_purchase_order"):
+        exclude_direct_clauses.append("COALESCE(vendor_purchase_order, '') != %(po_name)s")
+    if frappe.db.has_column("Payment Entry", "custom_vendor_purchase_order"):
+        exclude_direct_clauses.append("COALESCE(custom_vendor_purchase_order, '') != %(po_name)s")
+    exclude_sql = " AND ".join(exclude_direct_clauses)
+
     remarks_submitted_amounts = flt(frappe.db.sql(
         f"""
         SELECT COALESCE(SUM(paid_amount), 0)
         FROM `tabPayment Entry`
         WHERE docstatus = 1
         AND ({' OR '.join(remarks_conditions)})
-        AND name NOT IN (
-            SELECT parent FROM `tabPayment Entry Reference` WHERE reference_name = %(po_name)s
-        )
+        AND {exclude_sql}
         """,
         sql_params,
     )[0][0])
@@ -336,9 +347,7 @@ def recalculate_po_payment_status(po_name: str):
         FROM `tabPayment Entry`
         WHERE docstatus = 0
         AND ({' OR '.join(remarks_conditions)})
-        AND name NOT IN (
-            SELECT parent FROM `tabPayment Entry Reference` WHERE reference_name = %(po_name)s
-        )
+        AND {exclude_sql}
         """,
         sql_params,
     )[0][0])
@@ -382,7 +391,7 @@ def recalculate_po_payment_status(po_name: str):
         rollup["payment_pending"] = 0
         rollup["balance_due"] = max(po_grand_total - total_payments, 0.0)
     else:
-        tracking_status = rollup.get("payment_workflow_status") or "Pending"
+        tracking_status = "Pending"
 
     rollup["payment_tracking_status"] = tracking_status
 

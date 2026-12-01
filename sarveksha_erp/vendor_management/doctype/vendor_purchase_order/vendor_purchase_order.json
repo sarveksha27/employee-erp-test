@@ -117,6 +117,7 @@
     "billed_amount",
     "outstanding_amount",
     "payment_workflow_status",
+    "manager_payment_details",
     "payment_tracking_status",
     "payment_forwarded_by",
     "payment_forwarded_on",
@@ -877,8 +878,16 @@
       "fieldtype": "Select",
       "hidden": 1,
       "label": "Payment Processing Status",
-      "options": "Not Forwarded\nForwarded for Payment\nBill Draft\nBilled\nPartially Paid\nPaid",
+      "options": "Not Forwarded\nPending Tax Verification\nReturned by Accounts Clerk\nForwarded to Accounts Manager\nPayment Details Sent to Clerk\nForwarded for Payment\nBill Draft\nBilled\nPartially Paid\nPaid",
       "read_only": 1
+    },
+    {
+      "fieldname": "manager_payment_details",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "label": "Manager Payment Details",
+      "read_only": 1,
+      "allow_on_submit": 1
     },
     {
       "default": "Pending",

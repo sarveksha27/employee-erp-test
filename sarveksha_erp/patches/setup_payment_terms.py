@@ -54,11 +54,6 @@ def setup_standard_payment_terms():
             doc.update(t)
             doc.flags.ignore_permissions = True
             doc.insert()
-        else:
-            doc = frappe.get_doc("Payment Term", name)
-            doc.update(t)
-            doc.flags.ignore_permissions = True
-            doc.save()
 
     frappe.db.commit()
 
@@ -120,14 +115,6 @@ def setup_standard_payment_terms_templates():
                 doc.append("terms", row)
             doc.flags.ignore_permissions = True
             doc.insert()
-        else:
-            doc = frappe.get_doc("Payment Terms Template", name)
-            doc.allocate_payment_based_on_payment_terms = 1
-            doc.set("terms", [])
-            for row in tmpl["terms"]:
-                doc.append("terms", row)
-            doc.flags.ignore_permissions = True
-            doc.save()
 
     frappe.db.commit()
 
@@ -173,10 +160,5 @@ def setup_standard_terms_and_conditions():
             doc.terms = t["terms"]
             doc.flags.ignore_permissions = True
             doc.insert()
-        else:
-            doc = frappe.get_doc("Terms and Conditions", name)
-            doc.terms = t["terms"]
-            doc.flags.ignore_permissions = True
-            doc.save()
 
     frappe.db.commit()

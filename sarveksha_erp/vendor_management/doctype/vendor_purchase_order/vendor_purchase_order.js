@@ -344,11 +344,15 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			});
 		}
 
-		// Configure Print Button & Menu Visibility based on Workflow Stage and User Roles
+		// Configure Post-Approval Tax Verification & Payment Flow
 		const is_approved = frm.doc.workflow_state === "Approved" || frm.doc.docstatus === 1;
-		const can_forward_for_payment =
+		const pws = frm.doc.payment_workflow_status || "Not Forwarded";
+		const is_accounts_clerk = user_roles.includes("Accounts Clerk") || is_admin;
+		const is_accounts_manager = user_roles.includes("Accounts Manager") || is_admin;
+		const can_reforward_clerk =
 			user_roles.includes("PO Approver") ||
-			user_roles.includes("Purchase User") ||
+			user_roles.includes("PO Verifier") ||
+			user_roles.includes("PO Generator") ||
 			user_roles.includes("Purchase Manager") ||
 			is_admin;
 		const can_create_bill =
@@ -357,79 +361,271 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			user_roles.includes("Accounts User") ||
 			is_admin;
 
-		// Forward for Payment is strictly for Approved POs
+		// Status Banners for Post-Approval Finance Flow
+		if (is_approved && !frm.doc.__islocal) {
+			const $form_top = $(frm.wrapper).find(".form-layout");
+			$form_top.find("#po-finance-flow-banner").remove();
+			if (pws === "Returned by Accounts Clerk") {
+				$form_top.prepend(`
+					<div id="po-finance-flow-banner" style="margin:0 0 12px 0; padding:10px 14px; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:6px; color:#991b1b; font-size:12.5px; font-weight:600;">
+						${__("Returned by Accounts Clerk — Remarks: {0}", [
+							frappe.utils.escape_html(frm.doc.verifier_comments || __("Check timeline comments.")),
+						])}
+					</div>
+				`);
+			} else if (pws === "Payment Details Sent to Clerk" && frm.doc.manager_payment_details) {
+				try {
+					const pd = JSON.parse(frm.doc.manager_payment_details);
+					$form_top.prepend(`
+						<div id="po-finance-flow-banner" style="margin:0 0 12px 0; padding:10px 14px; background:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #2563eb; border-radius:6px; color:#1e3a8a; font-size:12.5px;">
+							<strong>${__("Payment Details Received from Accounts Manager:")}</strong>
+							${__("Amount: {0} {1} | Mode: {2} | Ref: {3} | Date: {4}", [
+								frappe.utils.escape_html(frm.doc.currency || ""),
+								flt(pd.amount, 2),
+								frappe.utils.escape_html(pd.mode_of_payment || ""),
+								frappe.utils.escape_html(pd.reference_no || ""),
+								frappe.utils.escape_html(pd.payment_date || ""),
+							])}
+							${pd.notes ? `<br><em>${__("Notes:")} ${frappe.utils.escape_html(pd.notes)}</em>` : ""}
+						</div>
+					`);
+				} catch (e) {}
+			}
+		}
+
+		// Step 1: Accounts Clerk verifies PO taxes (Internal & External, no supplier invoice needed)
 		if (
 			is_approved &&
-			frm.doc.po_type === "Internal PO" &&
-			frm.doc.workflow_state === "Approved" &&
 			frm.doc.docstatus === 1 &&
 			!frm.doc.__islocal &&
-			frm.doc.name &&
-			frm.doc.workflow_state !== "Cancelled" &&
-			can_forward_for_payment &&
-			(!frm.doc.payment_workflow_status ||
-				frm.doc.payment_workflow_status === "Not Forwarded")
+			state !== "Cancelled" &&
+			is_accounts_clerk &&
+			["Not Forwarded", "Pending Tax Verification"].includes(pws)
 		) {
-			frm.add_custom_button(__("Verify & Forward for Payment"), function () {
-				const dialog = new frappe.ui.Dialog({
-					title: __("Verify & Forward for Payment"),
+			frm.add_custom_button(__("Verify Taxes & Send Forward"), function () {
+				const d = new frappe.ui.Dialog({
+					title: __("Verify PO Taxes & Forward to Accounts Manager"),
 					fields: [
 						{
-							fieldname: "invoice_file",
-							fieldtype: "Attach",
-							label: __("Supplier Invoice"),
-							reqd: 1,
-						},
-						{
-							fieldname: "invoice_number",
-							fieldtype: "Data",
-							label: __("Supplier Invoice Number"),
-							reqd: 1,
-						},
-						{
-							fieldname: "invoice_date",
-							fieldtype: "Date",
-							label: __("Supplier Invoice Date"),
-							default: frappe.datetime.get_today(),
-							reqd: 1,
+							fieldname: "remarks",
+							fieldtype: "Small Text",
+							label: __("Tax Verification Remarks (Optional)"),
 						},
 					],
-					primary_action_label: __("Forward for Payment"),
+					primary_action_label: __("Send Forward"),
 					primary_action(values) {
 						frappe
 							.call({
-								method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.forward_vendor_purchase_order_for_payment",
-								args: {
-									po_name: frm.doc.name,
-									invoice_file: values.invoice_file,
-									invoice_number: values.invoice_number,
-									invoice_date: values.invoice_date,
-								},
+								method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.clerk_verify_taxes_and_forward",
+								args: { po_name: frm.doc.name, remarks: values.remarks || "" },
 								freeze: true,
-								freeze_message: __("Forwarding Purchase Order to Finance..."),
+								freeze_message: __("Forwarding to Accounts Manager..."),
 							})
 							.then(() => {
-								dialog.hide();
+								d.hide();
 								frm.reload_doc();
-								frappe.show_alert({
-									message: __("Purchase Order forwarded to Finance."),
-									indicator: "green",
-								});
+								frappe.show_alert({ message: __("Forwarded to Accounts Manager."), indicator: "green" });
 							});
 					},
 				});
-				dialog.show();
+				d.show();
 			});
-			frm.change_custom_button_type(__("Verify & Forward for Payment"), null, "primary");
+			frm.change_custom_button_type(__("Verify Taxes & Send Forward"), null, "primary");
+
+			frm.add_custom_button(__("Send Back"), function () {
+				const d = new frappe.ui.Dialog({
+					title: __("Send Back PO — Tax / Error Remarks"),
+					fields: [
+						{
+							fieldname: "reason",
+							fieldtype: "Small Text",
+							label: __("Comment / Error Details"),
+							reqd: 1,
+						},
+					],
+					primary_action_label: __("Send Back"),
+					primary_action(values) {
+						frappe
+							.call({
+								method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.clerk_send_back_po",
+								args: { po_name: frm.doc.name, reason: values.reason },
+								freeze: true,
+								freeze_message: __("Sending back Purchase Order..."),
+							})
+							.then(() => {
+								d.hide();
+								frm.reload_doc();
+								frappe.show_alert({ message: __("Purchase Order sent back with comments."), indicator: "orange" });
+							});
+					},
+				});
+				d.show();
+			});
+			frm.change_custom_button_type(__("Send Back"), null, "danger");
 		}
 
-		if (is_approved && !frm.doc.__islocal && frm.doc.name && frm.doc.workflow_state !== "Cancelled" && can_create_bill) {
+		// Step 1b: Re-forward to Accounts Clerk if returned
+		if (
+			is_approved &&
+			frm.doc.docstatus === 1 &&
+			!frm.doc.__islocal &&
+			state !== "Cancelled" &&
+			can_reforward_clerk &&
+			pws === "Returned by Accounts Clerk"
+		) {
+			frm.add_custom_button(__("Re-Forward to Accounts Clerk"), function () {
+				frappe
+					.call({
+						method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.reforward_po_to_clerk",
+						args: { po_name: frm.doc.name },
+						freeze: true,
+					})
+					.then(() => {
+						frm.reload_doc();
+						frappe.show_alert({ message: __("Re-forwarded to Accounts Clerk."), indicator: "green" });
+					});
+			});
+			frm.change_custom_button_type(__("Re-Forward to Accounts Clerk"), null, "primary");
+		}
+
+		// Step 2: Accounts Manager makes payment and sends payment details to Clerk
+		if (
+			is_approved &&
+			frm.doc.docstatus === 1 &&
+			!frm.doc.__islocal &&
+			state !== "Cancelled" &&
+			is_accounts_manager &&
+			pws === "Forwarded to Accounts Manager"
+		) {
+			frm.add_custom_button(__("Record Payment Details & Send to Clerk"), function () {
+				frappe.call({
+					method: "sarveksha_erp.payment_tracking.payment_generator.get_po_payment_summary_for_generator",
+					args: { po_name: frm.doc.name },
+					freeze: true,
+					callback: function (r) {
+						if (!r.message) return;
+						const s = r.message;
+						const bank_opts = (s.bank_accounts || []).map((b) => b.name);
+						const default_amt = s.advance_amount > 0 && s.total_paid <= 0 ? Math.min(s.advance_amount, s.balance_due) : s.balance_due;
+						const d = new frappe.ui.Dialog({
+							title: __("Send Payment Details to Accounts Clerk — {0}", [s.ref_number]),
+							fields: [
+								{
+									fieldname: "payment_date",
+									fieldtype: "Date",
+									label: __("Payment Date"),
+									default: frappe.datetime.get_today(),
+									reqd: 1,
+								},
+								{
+									fieldname: "amount",
+									fieldtype: "Currency",
+									label: __("Amount Paid ({0})", [s.currency]),
+									default: default_amt,
+									reqd: 1,
+								},
+								{
+									fieldname: "mode_of_payment",
+									fieldtype: "Select",
+									label: __("Mode of Payment"),
+									options: (s.modes_of_payment || ["Bank Transfer"]).join("\n"),
+									default: (s.modes_of_payment || []).includes("Bank Transfer") ? "Bank Transfer" : (s.modes_of_payment || [])[0],
+									reqd: 1,
+								},
+								{
+									fieldname: "paid_from",
+									fieldtype: "Select",
+									label: __("Paid From Account"),
+									options: bank_opts.join("\n"),
+									default: s.default_bank_account || bank_opts[0],
+									reqd: 1,
+								},
+								{
+									fieldname: "reference_no",
+									fieldtype: "Data",
+									label: __("Transaction / UTR Reference No."),
+									reqd: 1,
+								},
+								{
+									fieldname: "notes",
+									fieldtype: "Small Text",
+									label: __("Notes / Instructions for Clerk"),
+								},
+							],
+							primary_action_label: __("Send Payment Details to Clerk"),
+							primary_action(values) {
+								frappe
+									.call({
+										method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.manager_send_payment_details_to_clerk",
+										args: {
+											po_name: frm.doc.name,
+											payment_date: values.payment_date,
+											mode_of_payment: values.mode_of_payment,
+											paid_from: values.paid_from,
+											reference_no: values.reference_no,
+											amount: values.amount,
+											notes: values.notes || "",
+										},
+										freeze: true,
+										freeze_message: __("Sending payment details to Clerk..."),
+									})
+									.then(() => {
+										d.hide();
+										frm.reload_doc();
+										frappe.show_alert({ message: __("Payment details sent to Accounts Clerk."), indicator: "green" });
+									});
+							},
+						});
+						d.show();
+					},
+				});
+			});
+			frm.change_custom_button_type(__("Record Payment Details & Send to Clerk"), null, "primary");
+
+			frm.add_custom_button(__("Send Back to Clerk"), function () {
+				const d = new frappe.ui.Dialog({
+					title: __("Send Back to Accounts Clerk"),
+					fields: [
+						{
+							fieldname: "reason",
+							fieldtype: "Small Text",
+							label: __("Comment / Reason"),
+							reqd: 1,
+						},
+					],
+					primary_action_label: __("Send Back"),
+					primary_action(values) {
+						frappe
+							.call({
+								method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.manager_send_back_to_clerk",
+								args: { po_name: frm.doc.name, reason: values.reason },
+								freeze: true,
+							})
+							.then(() => {
+								d.hide();
+								frm.reload_doc();
+								frappe.show_alert({ message: __("Sent back to Accounts Clerk."), indicator: "orange" });
+							});
+					},
+				});
+				d.show();
+			});
+			frm.change_custom_button_type(__("Send Back to Clerk"), null, "danger");
+		}
+
+		// Hide Purchase Invoice fields & buttons visually on the PO form (code preserved)
+		["purchase_invoice", "billed_amount", "outstanding_amount", "supplier_invoice_no", "supplier_invoice_date"].forEach((fn) => {
+			if (frm.fields_dict[fn]) {
+				frm.set_df_property(fn, "hidden", 1);
+			}
+		});
+		if (false && is_approved && !frm.doc.__islocal && frm.doc.name && frm.doc.workflow_state !== "Cancelled" && can_create_bill) {
 			if (frm.doc.purchase_invoice) {
 				frm.add_custom_button(__("View Bill"), function () {
 					frappe.set_route("Form", "Purchase Invoice", frm.doc.purchase_invoice);
 				});
 			} else if (
-				["Forwarded for Payment", "Bill Draft"].includes(frm.doc.payment_workflow_status)
+				["Forwarded for Payment", "Forwarded to Accounts Manager", "Payment Details Sent to Clerk", "Bill Draft"].includes(pws)
 			) {
 				frm.add_custom_button(__("Create Bill"), function () {
 					frappe
@@ -444,17 +640,18 @@ frappe.ui.form.on("Vendor Purchase Order", {
 							frappe.set_route("Form", doclist[0].doctype, doclist[0].name);
 						});
 				});
-				frm.change_custom_button_type(__("Create Bill"), null, "primary");
 			}
 		}
 
-		// Make Payment / Payment Entry Generator Button for Approved Purchase Orders
+		// Step 3: Accounts Clerk initiates Payment Entry Ticket once payment details are sent
 		if (
 			is_approved &&
 			!frm.doc.__islocal &&
 			frm.doc.name &&
 			frm.doc.workflow_state !== "Cancelled" &&
-			frm.doc.payment_status !== "Fully Paid"
+			frm.doc.payment_status !== "Fully Paid" &&
+			is_accounts_clerk &&
+			["Payment Details Sent to Clerk", "Forwarded for Payment", "Bill Draft", "Billed", "Partially Paid"].includes(pws)
 		) {
 			frm.add_custom_button(__("Make Payment"), function () {
 				show_payment_entry_generator_dialog(frm);
@@ -2399,7 +2596,21 @@ function show_payment_entry_generator_dialog(frm) {
 				</div>
 			`;
 
-			const target_options = ["Advance Payment", "Milestone / Scheduled Term", "Full Outstanding Balance", "Custom Partial Amount"];
+			const has_advance = flt(s.advance_percentage) > 0 && flt(s.advance_amount) > 0;
+			const target_options = has_advance
+				? ["Advance Payment", "Milestone / Scheduled Term", "Full Outstanding Balance", "Custom Partial Amount"]
+				: ["Milestone / Scheduled Term", "Full Outstanding Balance", "Custom Partial Amount"];
+
+			let mgr_details = null;
+			if (frm.doc.manager_payment_details) {
+				try {
+					mgr_details = JSON.parse(frm.doc.manager_payment_details);
+				} catch (e) {}
+			}
+
+			const default_target = mgr_details
+				? (has_advance && s.total_paid <= 0 && flt(mgr_details.amount) <= flt(s.advance_amount) ? "Advance Payment" : "Custom Partial Amount")
+				: (has_advance && s.total_paid <= 0 ? "Advance Payment" : (s.schedule.length > 0 ? "Milestone / Scheduled Term" : "Full Outstanding Balance"));
 
 			const d = new frappe.ui.Dialog({
 				title: __("Payment Entry Generator — ") + s.ref_number,
@@ -2420,7 +2631,7 @@ function show_payment_entry_generator_dialog(frm) {
 						label: __("Payment Target / Terms"),
 						fieldtype: "Select",
 						options: target_options.join("\n"),
-						default: s.total_paid <= 0 && s.advance_amount > 0 ? "Advance Payment" : (s.schedule.length > 0 ? "Milestone / Scheduled Term" : "Full Outstanding Balance"),
+						default: default_target,
 						reqd: 1,
 					},
 					{
@@ -2439,6 +2650,7 @@ function show_payment_entry_generator_dialog(frm) {
 						label: __("Amount to Pay ({0})", [s.currency]),
 						fieldtype: "Currency",
 						options: "currency",
+						default: mgr_details ? flt(mgr_details.amount, 2) : undefined,
 						reqd: 1,
 					},
 					{
@@ -2451,7 +2663,7 @@ function show_payment_entry_generator_dialog(frm) {
 						label: __("Mode of Payment"),
 						fieldtype: "Select",
 						options: s.modes_of_payment.join("\n"),
-						default: s.modes_of_payment.includes("Bank Transfer") ? "Bank Transfer" : s.modes_of_payment[0],
+						default: (mgr_details && mgr_details.mode_of_payment) || (s.modes_of_payment.includes("Bank Transfer") ? "Bank Transfer" : s.modes_of_payment[0]),
 						reqd: 1,
 					},
 					{
@@ -2459,7 +2671,7 @@ function show_payment_entry_generator_dialog(frm) {
 						label: __("Paid From Account (Company Bank/Cash)"),
 						fieldtype: "Select",
 						options: bank_account_options.join("\n"),
-						default: s.default_bank_account,
+						default: (mgr_details && mgr_details.paid_from) || s.default_bank_account,
 						reqd: 1,
 					},
 					{
@@ -2470,14 +2682,14 @@ function show_payment_entry_generator_dialog(frm) {
 						fieldname: "reference_no",
 						label: __("Cheque / Transaction / UTR Ref No"),
 						fieldtype: "Data",
-						default: `TXN-${s.po_name}-${frappe.datetime.nowdate().replace(/-/g, "")}`,
+						default: (mgr_details && mgr_details.reference_no) || `TXN-${s.po_name}-${frappe.datetime.nowdate().replace(/-/g, "")}`,
 						reqd: 1,
 					},
 					{
 						fieldname: "reference_date",
 						label: __("Payment / Reference Date"),
 						fieldtype: "Date",
-						default: frappe.datetime.get_today(),
+						default: (mgr_details && mgr_details.payment_date) || frappe.datetime.get_today(),
 						reqd: 1,
 					},
 					{
@@ -2489,7 +2701,7 @@ function show_payment_entry_generator_dialog(frm) {
 						fieldname: "user_remarks",
 						label: __("Remarks / Notes for Voucher"),
 						fieldtype: "Small Text",
-						default: `Payment against Vendor Purchase Order ${s.ref_number} to ${s.vendor}`,
+						default: (mgr_details && mgr_details.notes) || `Payment against Vendor Purchase Order ${s.ref_number} to ${s.vendor}`,
 					},
 				],
 				primary_action_label: __("Generate Payment Entry"),
@@ -2547,7 +2759,7 @@ function show_payment_entry_generator_dialog(frm) {
 
 			function update_amount_for_target(target) {
 				if (target === "Advance Payment") {
-					const adv = s.advance_amount || flt(s.grand_total * 0.3, 2);
+					const adv = flt(s.advance_amount, 2);
 					d.set_value("payment_amount", s.balance_due > 0 ? Math.min(adv, s.balance_due) : 0);
 					d.set_value("user_remarks", `Advance Payment against PO ${s.ref_number} to ${s.vendor}`);
 				} else if (target === "Full Outstanding Balance") {
@@ -2582,8 +2794,10 @@ function show_payment_entry_generator_dialog(frm) {
 			});
 
 			d.show();
-			// Initialize amount
-			update_amount_for_target(d.get_value("payment_target"));
+			// Initialize amount unless pre-filled from Accounts Manager payment details
+			if (!mgr_details) {
+				update_amount_for_target(d.get_value("payment_target"));
+			}
 		},
 	});
 }
