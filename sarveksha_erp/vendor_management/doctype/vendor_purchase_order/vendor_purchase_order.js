@@ -391,6 +391,22 @@ frappe.ui.form.on("Vendor Purchase Order", {
 					`);
 				} catch (e) {}
 			}
+			$form_top.find("#po-material-received-banner").remove();
+			if (frm.doc.material_received) {
+				const inv_link = frm.doc.tax_invoice_doc
+					? ` | <a href="${frappe.utils.escape_html(frm.doc.tax_invoice_doc)}" target="_blank" style="color:#047857; text-decoration:underline;">${__("View Tax Invoice")}</a>`
+					: "";
+				$form_top.prepend(`
+					<div id="po-material-received-banner" style="margin:0 0 12px 0; padding:10px 14px; background:#ecfdf5; border:1px solid #a7f3d0; border-left:4px solid #059669; border-radius:6px; color:#065f46; font-size:12.5px;">
+						<strong>${__("Material Received")}</strong> —
+						${__("Tax Invoice: {0} ({1}) | Confirmed by: {2}", [
+							frappe.utils.escape_html(frm.doc.tax_invoice_no || ""),
+							frappe.utils.escape_html(frm.doc.tax_invoice_date || ""),
+							frappe.utils.escape_html(frm.doc.material_received_by || ""),
+						])}${inv_link}
+					</div>
+				`);
+			}
 		}
 
 		// Step 1: Accounts Clerk verifies PO taxes (Internal & External, no supplier invoice needed)
@@ -657,6 +673,86 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				show_payment_entry_generator_dialog(frm);
 			});
 			frm.change_custom_button_type(__("Make Payment"), null, "primary");
+		}
+
+		// Step 4: Procurement Team uploads Tax Invoice and confirms Material Received after payment
+		const is_procurement_team =
+			user_roles.includes("PO Generator") ||
+			user_roles.includes("PO Verifier") ||
+			user_roles.includes("PO Approver") ||
+			user_roles.includes("Purchase User") ||
+			user_roles.includes("Purchase Manager") ||
+			is_admin;
+		const payment_recorded =
+			["Advance Paid", "Partially Paid", "Fully Paid"].includes(frm.doc.payment_status) ||
+			["Payment Details Sent to Clerk", "Partially Paid", "Paid"].includes(pws);
+
+		if (
+			is_approved &&
+			frm.doc.docstatus === 1 &&
+			!frm.doc.__islocal &&
+			state !== "Cancelled" &&
+			!frm.doc.material_received &&
+			is_procurement_team &&
+			payment_recorded
+		) {
+			frm.add_custom_button(__("Material Received"), function () {
+				const d = new frappe.ui.Dialog({
+					title: __("Confirm Material Received & Upload Tax Invoice"),
+					fields: [
+						{
+							fieldname: "tax_invoice_file",
+							fieldtype: "Attach",
+							label: __("Vendor Tax Invoice (PDF / Image)"),
+							reqd: 1,
+						},
+						{
+							fieldname: "tax_invoice_no",
+							fieldtype: "Data",
+							label: __("Vendor Tax Invoice Number"),
+							reqd: 1,
+						},
+						{
+							fieldname: "tax_invoice_date",
+							fieldtype: "Date",
+							label: __("Vendor Tax Invoice Date"),
+							default: frappe.datetime.get_today(),
+							reqd: 1,
+						},
+						{
+							fieldname: "remarks",
+							fieldtype: "Small Text",
+							label: __("Delivery / Inspection Remarks (Optional)"),
+						},
+					],
+					primary_action_label: __("Confirm Material Received"),
+					primary_action(values) {
+						frappe
+							.call({
+								method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.mark_material_received",
+								args: {
+									po_name: frm.doc.name,
+									tax_invoice_file: values.tax_invoice_file,
+									tax_invoice_no: values.tax_invoice_no,
+									tax_invoice_date: values.tax_invoice_date,
+									remarks: values.remarks || "",
+								},
+								freeze: true,
+								freeze_message: __("Recording Material Receipt..."),
+							})
+							.then(() => {
+								d.hide();
+								frm.reload_doc();
+								frappe.show_alert({
+									message: __("Material Received confirmed and Tax Invoice archived."),
+									indicator: "green",
+								});
+							});
+					},
+				});
+				d.show();
+			});
+			frm.change_custom_button_type(__("Material Received"), null, "primary");
 		}
 
 		// PI Generation Button for Approved Purchase Orders

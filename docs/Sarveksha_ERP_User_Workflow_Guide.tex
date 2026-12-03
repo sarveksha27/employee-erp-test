@@ -1,0 +1,201 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=0.65in]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, shapes.geometric, positioning}
+\usepackage[most]{tcolorbox}
+\usepackage[
+    colorlinks=true,
+    linkcolor=navyblue,
+    urlcolor=tealaccent,
+    pdftitle={Sarveksha ERP — User Guide, Workflow Flowchart & Credentials}
+]{hyperref}
+
+\definecolor{navyblue}{RGB}{20, 54, 93}
+\definecolor{tealaccent}{RGB}{13, 115, 119}
+\definecolor{softblue}{RGB}{236, 243, 250}
+\definecolor{softgreen}{RGB}{235, 247, 240}
+\definecolor{softamber}{RGB}{254, 246, 230}
+\definecolor{softpurple}{RGB}{244, 239, 250}
+\definecolor{darkgray}{RGB}{55, 65, 81}
+\definecolor{badgecolor}{RGB}{180, 48, 38}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{darkgray}\textbf{Sarveksha ERP} --- User Workflow Guide \& Credentials}
+\fancyhead[R]{\small\color{darkgray}Operations Standard}
+\fancyfoot[R]{\small\color{darkgray}Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\tikzset{
+    startstop/.style={
+        rectangle, rounded corners=4pt, minimum width=2.7cm, minimum height=0.85cm,
+        text centered, draw=navyblue, fill=navyblue, text=white, font=\footnotesize\bfseries,
+        align=center, inner sep=4pt
+    },
+    process/.style={
+        rectangle, rounded corners=2pt, minimum width=2.8cm, minimum height=0.85cm,
+        text centered, draw=navyblue, fill=softblue, text=black, font=\footnotesize,
+        align=center, inner sep=4pt
+    },
+    rolebox/.style={
+        rectangle, rounded corners=2pt, minimum width=2.8cm, minimum height=0.85cm,
+        text centered, draw=tealaccent, fill=softgreen, text=black, font=\footnotesize,
+        align=center, inner sep=4pt
+    },
+    decision/.style={
+        diamond, aspect=2.1, minimum width=2.0cm, minimum height=0.95cm,
+        text centered, draw=orange!75!black, fill=softamber, text=black, font=\scriptsize\bfseries,
+        align=center, inner sep=2pt
+    },
+    docnode/.style={
+        rectangle, rounded corners=2pt, minimum width=2.8cm, minimum height=0.85cm,
+        text centered, draw=purple!70!black, fill=softpurple, text=black, font=\footnotesize,
+        align=center, inner sep=4pt
+    },
+    arrow/.style={->, >=Stealth, thick, draw=navyblue},
+    backarrow/.style={->, >=Stealth, thick, dashed, draw=badgecolor}
+}
+
+\newtcolorbox{rulebox}[1]{
+    colback=softamber,
+    colframe=orange!75!black,
+    fonttitle=\small\bfseries,
+    title=#1,
+    breakable,
+    arc=3pt,
+    boxrule=0.8pt,
+    top=4pt, bottom=4pt
+}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE\bfseries\color{navyblue} SARVEKSHA ERP}\\[0.15cm]
+    {\large\bfseries\color{tealaccent} Complete User Guide, End-to-End Workflow Flowchart \& Login Credentials}\\[0.2cm]
+    {\color{navyblue}\rule{\textwidth}{1.2pt}}
+\end{center}
+
+\section{System Users, Roles \& Login Credentials}
+All accounts below are active in the portal with the default password \textbf{\texttt{admin}}.
+
+\begin{table}[htbp]
+\centering
+\footnotesize
+\begin{tabularx}{\textwidth}{l l l c X}
+\toprule
+\textbf{Login ID / Email} & \textbf{Display Name} & \textbf{Assigned Role(s)} & \textbf{Password} & \textbf{Primary Responsibility} \\
+\midrule
+\texttt{Administrator} & Administrator & Full System Admin & \texttt{admin} & Full system access, user/role setup, overrides \\
+\texttt{admin@sarveksha.com} & Admin Administrator & System Manager, Admin & \texttt{admin} & IT administration, master \& user management \\
+\texttt{vendor\_manager@sarveksha.com} & Vendor \& Co. Mgr & Vendor \& Equip. Mgr, PO Gen. & \texttt{admin} & Manage Suppliers, Equipment, Ports, Companies \\
+\texttt{master\_manager@sarveksha.com} & Master Data Mgr & Vendor \& Equip. Mgr, PO Gen. & \texttt{admin} & Manage Suppliers, Equipment, Ports, Companies \\
+\texttt{po\_generator@sarveksha.com} & PO Generator & PO Generator, Purchase User & \texttt{admin} & Create Draft POs and submit for verification \\
+\texttt{po\_verifier@sarveksha.com} & PO Verifier & PO Verifier, Purchase User & \texttt{admin} & Audit specs/rates and Verify or Send Back POs \\
+\texttt{po\_approver@sarveksha.com} & PO Approver & PO Approver, Purchase/Accts Mgr & \texttt{admin} & Final PO approval (\texttt{SRIPOREF}) \& Proforma Inv. \\
+\texttt{finance\_clerk1@sarveksha.com} & Finance Clerk 1 & Accounts Clerk, Accounts User & \texttt{admin} & Verify PO taxes, initiate Payment Entry tickets \\
+\texttt{finance\_clerk2@sarveksha.com} & Finance Clerk 2 & Accounts Clerk, Accounts User & \texttt{admin} & Verify PO taxes, initiate Payment Entry tickets \\
+\texttt{finance\_manager1@sarveksha.com} & Finance Manager 1 & Accounts Manager, Accounts User & \texttt{admin} & Pay externally, send details, approve Payment Entries \\
+\texttt{finance\_manager2@sarveksha.com} & Finance Manager 2 & Accounts Manager, Accounts User & \texttt{admin} & Pay externally, send details, approve Payment Entries \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{End-to-End Procurement-to-Payment Flowchart}
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.85cm and 0.95cm]
+    % Row 1: PO Creation & Approval
+    \node (s1) [startstop] {\textbf{1. PO Generator}\\Create Draft PO\\(\texttt{SRIPO-\#\#\#\#})};
+    \node (s2) [process, right=of s1] {\textbf{2. PO Verifier}\\Review Specs \& Rates\\(Yet to be Verified)};
+    \node (s3) [process, right=of s2] {\textbf{3. PO Approver}\\Commercial Review\\(Yet to be Approved)};
+    \node (s4) [startstop, right=of s3] {\textbf{4. Approved PO}\\Official Reference\\(\texttt{SRIPOREF-\#\#\#\#})};
+
+    % Row 2: Post-Approval Tax Check & PI
+    \node (pi) [docnode, below=1.0cm of s1] {\textbf{Proforma Invoice}\\Optional for Internal PO\\(5\%--30\% Margin)};
+    \node (s5) [rolebox, below=1.0cm of s4] {\textbf{5. Accounts Clerk}\\Verify PO Taxes\\(No Supplier Bill Needed)};
+    \node (dec) [decision, left=1.1cm of s5] {Taxes\\OK?};
+    \node (ret) [process, left=1.1cm of dec] {\textbf{Returned by Clerk}\\Comment Recorded\\$\rightarrow$ Re-Forward to Clerk};
+
+    % Row 3: Payment Execution & Payment Entry Ticket
+    \node (s6) [rolebox, below=1.1cm of s5] {\textbf{6. Accounts Manager}\\Makes Bank Payment\\Sends Details to Clerk};
+    \node (s7) [process, left=1.1cm of s6] {\textbf{7. Accounts Clerk}\\Click \textbf{Make Payment}\\Create Draft Payment Entry};
+    \node (s8) [process, left=1.1cm of s7] {\textbf{8. Accounts Clerk}\\Click \textbf{Send for Approval}\\(Pending Approval)};
+    \node (s9) [startstop, left=1.1cm of s8] {\textbf{9. Accounts Manager}\\Click \textbf{Approve \& Submit}\\Completed + Proof PDF};
+
+    % Arrows Row 1
+    \draw [arrow] (s1) -- node[above, font=\scriptsize\bfseries]{Generate PO} (s2);
+    \draw [arrow] (s2) -- node[above, font=\scriptsize\bfseries]{Verify} (s3);
+    \draw [arrow] (s3) -- node[above, font=\scriptsize\bfseries]{Approve} (s4);
+    \draw [backarrow] (s2.north) to[bend right=25] node[above, font=\scriptsize]{Send Back} (s1.north);
+    \draw [backarrow] (s3.north) to[bend right=25] node[above, font=\scriptsize]{Send Back} (s2.north);
+
+    % Arrows Row 2
+    \draw [arrow] (s4) -- (s5);
+    \draw [arrow] (s4.west) -- ++(-0.3,0) |- (pi.north);
+    \draw [arrow] (s5) -- (dec);
+    \draw [backarrow] (dec) -- node[above, font=\scriptsize\bfseries]{No (Send Back)} (ret);
+    \draw [backarrow] (ret.south) -- ++(0,-0.35) -| node[below, pos=0.25, font=\scriptsize]{Re-Forward} (s5.south west);
+
+    % Arrows Row 3
+    \draw [arrow] (dec.south) |- node[right, pos=0.25, font=\scriptsize\bfseries]{Yes (Forward)} (s6.west);
+    \draw [arrow] (s6) -- node[above, font=\scriptsize\bfseries]{Details Sent} (s7);
+    \draw [arrow] (s7) -- (s8);
+    \draw [arrow] (s8) -- (s9);
+    \draw [backarrow] (s6.north east) to[bend left=25] node[right, font=\scriptsize]{Send Back} (s5.south east);
+\end{tikzpicture}%
+}
+\caption{Complete Procurement, Tax Verification, and Payment Entry Workflow}
+\end{figure}
+
+\section{Detailed Step-by-Step Instructions}
+
+\begin{enumerate}[leftmargin=1.5em, itemsep=4pt]
+    \item \textbf{Master Data Setup (\texttt{vendor\_manager} / \texttt{master\_manager}):}
+    Maintain Companies (with letterheads such as \textit{Odhav Holdings}, \textit{SRI}, etc.), Suppliers (including SRI as an Internal Supplier), Equipment (with HSN codes and default GST slabs), and Ports.
+
+    \item \textbf{Create \& Submit Draft PO (\texttt{po\_generator@sarveksha.com}):}
+    Open \textbf{Vendor Management $\rightarrow$ Vendor Purchase Order $\rightarrow$ + Add Vendor Purchase Order}. Select PO Type (\textit{Vendor PO} or \textit{Internal PO}), Company, Vendor, Equipment items, Ports, Shipment Type, and Payment Terms. Save and click \textbf{Actions $\rightarrow$ Generate PO}.
+
+    \item \textbf{Technical \& Commercial Verification (\texttt{po\_verifier@sarveksha.com}):}
+    Review POs in \textit{Generated (Yet to be Verified)}. Click \textbf{Verify} to advance, or \textbf{Send Back} with comments to return to Draft.
+
+    \item \textbf{Executive Approval (\texttt{po\_approver@sarveksha.com}):}
+    Review POs in \textit{Verified (Yet to be approved)}. Click \textbf{Approve} to lock the PO and issue its official reference (\texttt{SRIPOREF-\#\#\#\#}). Optionally click \textbf{Generate PI} for Internal/Export Proforma Invoices (5\%--30\% margin).
+
+    \item \textbf{Post-Approval Tax Verification (\texttt{finance\_clerk1@sarveksha.com}):}
+    Open the Approved PO (Internal or External; no supplier invoice required) and verify taxes and totals:
+    \begin{itemize}[leftmargin=1.5em]
+        \item If accurate, click \textbf{Verify Taxes \& Send Forward} to send to the Accounts Manager.
+        \item If an error is found, click \textbf{Send Back} and enter the reason in the mandatory comment box. Procurement can resolve and click \textbf{Re-Forward to Accounts Clerk}.
+    \end{itemize}
+
+    \item \textbf{External Payment \& Payment Details (\texttt{finance\_manager1@sarveksha.com}):}
+    Make the bank/wire transfer externally, then open the PO and click \textbf{Record Payment Details \& Send to Clerk}. Enter Payment Date, Amount Paid, Mode of Payment, Paid From Account, Transaction/UTR Reference No., and Notes.
+
+    \item \textbf{Initiate Payment Entry Ticket (\texttt{finance\_clerk1@sarveksha.com}):}
+    Open the PO (which displays the Manager's payment details in a blue banner) and click \textbf{Make Payment}. The dialog opens pre-filled with the Manager's details. Click \textbf{Generate Payment Entry} to create a \textit{Draft} voucher, then click \textbf{Actions $\rightarrow$ Send for Approval}.
+
+    \item \textbf{Final Approval \& Ledger Posting (\texttt{finance\_manager1@sarveksha.com}):}
+    Open the Payment Entry in \textit{Pending Approval} and click \textbf{Actions $\rightarrow$ Approve \& Submit}. The system marks it \textit{Completed}, attaches the Payment Proof PDF to the PO, and updates Paid and Remaining Balance figures live.
+\end{enumerate}
+
+\begin{rulebox}{Key System Rules}
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+    \item \textbf{Currency \& Tax Policy:} External POs by SRI to Indian vendors use \textbf{INR} with GST. External POs by SRI to foreign vendors, External POs by overseas subsidiaries, and all Internal POs use \textbf{USD} with \textbf{0\% Tax}.
+    \item \textbf{Advance Option Guard:} When a PO has \textbf{0\%} advance, the \textit{Advance Payment} option is automatically hidden in the Payment Entry Generator modal.
+\end{itemize}
+\end{rulebox}
+
+\end{document}

@@ -404,45 +404,67 @@ def recalculate_po_payment_status(po_name: str):
 
 def dispatch_procurement_notification(po, doc, currency: str, formatted_amount: str, pdf_bytes: bytes):
     """
-    Dispatches real-time desk alert and email notification with PDF proof to the PO creator/procurement user.
+    Dispatches real-time desk alert, Notification Log, PO timeline comment, and optional email
+    to the Procurement Team so they can follow up on dispatch and confirm Material Received.
     """
     creator_user = po.prepared_by or po.owner or "Administrator"
     po_identifier = po.ref_number or po.name
     utr_display = doc.reference_no or doc.name
+    vendor_name = frappe.db.get_value("Supplier", po.vendor, "supplier_name") or po.vendor
 
-    # 1. Real-time Desk Alert via WebSocket
-    try:
-        frappe.publish_realtime(
-            event="msgprint",
-            message=_(
-                "Payment of {0} {1} has been successfully executed for Purchase Order {2} (Ref: {3}). "
-                "Payment Receipt Proof has been attached to the Purchase Order."
-            ).format(currency, formatted_amount, po_identifier, utr_display),
-            user=creator_user,
-            title=_("Payment Executed & Settled"),
-            indicator="green",
+    # Collect Procurement Team recipients (PO creator + active PO Generator / PO Verifier users)
+    procurement_users = {creator_user}
+    role_users = frappe.get_all(
+        "Has Role",
+        filters={"role": ["in", ["PO Generator", "PO Verifier"]], "parenttype": "User"},
+        pluck="parent",
+    )
+    if role_users:
+        enabled_users = frappe.get_all(
+            "User",
+            filters={"name": ["in", list(set(role_users))], "enabled": 1},
+            pluck="name",
         )
+        procurement_users.update(enabled_users)
+
+    followup_msg = _(
+        "Payment of {0} {1} has been recorded for Purchase Order {2} ({3}, Ref: {4}). "
+        "Please follow up with the vendor for delivery and upload the Tax Invoice upon Material Received."
+    ).format(currency, formatted_amount, po_identifier, vendor_name, utr_display)
+
+    # 1. PO Timeline Comment for Audit Trail
+    try:
+        po.add_comment("Info", followup_msg)
     except Exception:
         pass
 
-    # 2. Desk Notification Log (Bell icon in Frappe desk)
-    if frappe.db.exists("User", creator_user):
+    # 2. Real-time Desk Alert & Notification Log (Bell icon) for Procurement Team
+    for p_user in procurement_users:
+        if not p_user or not frappe.db.exists("User", p_user):
+            continue
+        try:
+            frappe.publish_realtime(
+                event="msgprint",
+                message=followup_msg,
+                user=p_user,
+                title=_("Payment Recorded — Procurement Follow-Up"),
+                indicator="green",
+            )
+        except Exception:
+            pass
+
         try:
             notification = frappe.new_doc("Notification Log")
-            notification.subject = f"Payment Executed for PO {po_identifier} ({currency} {formatted_amount})"
-            notification.for_user = creator_user
+            notification.subject = f"Payment Recorded for PO {po_identifier} ({currency} {formatted_amount}) — Follow Up"
+            notification.for_user = p_user
             notification.type = "Alert"
             notification.document_type = "Vendor Purchase Order"
             notification.document_name = po.name
-            notification.email_content = (
-                f"Payment of {currency} {formatted_amount} has been successfully executed "
-                f"for Purchase Order {po_identifier} (Bank Ref: {utr_display}). "
-                f"The official Payment Receipt Proof PDF is attached to the Purchase Order."
-            )
+            notification.email_content = followup_msg
             notification.insert(ignore_permissions=True)
         except Exception as e:
             frappe.log_error(
-                title=f"Failed to create Notification Log for {creator_user}",
+                title=f"Failed to create Notification Log for {p_user}",
                 message=str(e),
             )
 

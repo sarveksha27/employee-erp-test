@@ -1512,6 +1512,95 @@ def manager_send_back_to_clerk(po_name, reason):
 
 
 @frappe.whitelist()
+def mark_material_received(po_name, tax_invoice_file, tax_invoice_no, tax_invoice_date, remarks=None):
+    """Procurement Team uploads Vendor Tax Invoice and marks Material Received after payment is recorded."""
+    _require_role(
+        {"PO Generator", "PO Verifier", "PO Approver", "Purchase User", "Purchase Manager", "System Manager"},
+        "Only Procurement Team users can confirm Material Received.",
+    )
+    po = _check_post_approval_po(po_name)
+    if getattr(po, "material_received", 0):
+        frappe.throw(_("Material has already been marked as received for this Purchase Order."), frappe.ValidationError)
+
+    # Payment Verification Gate: ensure at least one payment has been recorded against this PO
+    has_recorded_payment = (
+        po.payment_status in ("Advance Paid", "Partially Paid", "Fully Paid")
+        or po.payment_workflow_status in ("Payment Details Sent to Clerk", "Partially Paid", "Paid")
+        or bool(frappe.db.exists("Payment Entry", {"remarks": ["like", f"%{po.name}%"], "docstatus": ["!=", 2]}))
+    )
+    if not has_recorded_payment:
+        frappe.throw(
+            _("Material cannot be marked as received before a payment transaction is recorded for this Purchase Order."),
+            frappe.ValidationError,
+        )
+
+    if not tax_invoice_file or not (tax_invoice_no or "").strip() or not tax_invoice_date:
+        frappe.throw(_("Please upload the Vendor Tax Invoice and enter the Invoice Number and Date."), frappe.ValidationError)
+    if getdate(tax_invoice_date) > getdate(nowdate()):
+        frappe.throw(_("Vendor Tax Invoice date cannot be in the future."), frappe.ValidationError)
+
+    file_name = frappe.db.get_value("File", {"file_url": tax_invoice_file}, "name")
+    if not file_name:
+        frappe.throw(_("The uploaded Tax Invoice file was not found. Please upload it again."), frappe.ValidationError)
+    file_doc = frappe.get_doc("File", file_name)
+    if file_doc.attached_to_doctype and (
+        file_doc.attached_to_doctype != po.doctype or file_doc.attached_to_name != po.name
+    ):
+        frappe.throw(_("This file is already attached to another document."), frappe.ValidationError)
+    file_doc.attached_to_doctype = po.doctype
+    file_doc.attached_to_name = po.name
+    file_doc.attached_to_field = "tax_invoice_doc"
+    file_doc.save(ignore_permissions=True)
+
+    now_dt = frappe.utils.now_datetime()
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {
+            "material_received": 1,
+            "material_received_by": frappe.session.user,
+            "material_received_on": now_dt,
+            "tax_invoice_doc": tax_invoice_file,
+            "tax_invoice_no": tax_invoice_no.strip(),
+            "tax_invoice_date": getdate(tax_invoice_date),
+            "material_received_remarks": (remarks or "").strip(),
+        },
+        update_modified=True,
+    )
+
+    msg = _("Material Received confirmed by {0}. Vendor Tax Invoice {1} (dated {2}) uploaded.").format(
+        frappe.session.user, tax_invoice_no.strip(), tax_invoice_date
+    )
+    if remarks and remarks.strip():
+        msg += f" — {remarks.strip()}"
+    po.add_comment("Comment", msg)
+
+    # Notify Finance Team that material & Tax Invoice have been received
+    finance_users = frappe.get_all(
+        "Has Role",
+        filters={"role": ["in", ["Accounts Clerk", "Accounts Manager"]], "parenttype": "User"},
+        pluck="parent",
+    )
+    po_ref = po.ref_number or po.name
+    for f_user in set(finance_users or []):
+        if f_user and frappe.db.exists("User", f_user):
+            try:
+                notif = frappe.new_doc("Notification Log")
+                notif.subject = f"Material Received for PO {po_ref} (Tax Invoice: {tax_invoice_no.strip()})"
+                notif.for_user = f_user
+                notif.type = "Alert"
+                notif.document_type = "Vendor Purchase Order"
+                notif.document_name = po.name
+                notif.email_content = msg
+                notif.insert(ignore_permissions=True)
+            except Exception:
+                pass
+
+    po.notify_update()
+    return {"name": po.name, "material_received": 1}
+
+
+@frappe.whitelist()
 def make_purchase_invoice_from_vendor_purchase_order(source_name, target_doc=None):
     _require_finance_user()
     po = frappe.get_doc("Vendor Purchase Order", source_name)
