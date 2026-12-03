@@ -8,6 +8,18 @@
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "chart-column",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Company Payment Dashboard",
+   "link_to": "company-payment-dashboard",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 0,
+   "collapsible": 1,
    "icon": "credit-card",
    "indent": 0,
    "keep_closed": 0,
