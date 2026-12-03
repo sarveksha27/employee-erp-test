@@ -32,7 +32,8 @@ const VPD_STATUS_STYLE = {
 class CompanyPaymentDashboard {
 	constructor(page) {
 		this.page = page;
-		this.expanded = new Set();
+		// Company rows start expanded; only rows the user collapses (this session) stay closed.
+		this.collapsed = new Set();
 		this.make_filters();
 		this.make_layout();
 		this.page.set_primary_action(__("Refresh"), () => this.refresh(), "refresh");
@@ -146,10 +147,10 @@ class CompanyPaymentDashboard {
 				<div style="margin-bottom:10px;">
 					<div style="font-size:11px; font-weight:700; color:#334155; margin-bottom:6px;">${frappe.utils.escape_html(c)}</div>
 					<div style="display:flex; flex-wrap:wrap; gap:10px;">
-						${card(__("Total PO Value"), format_currency(k.grand_total, c), "#0f172a", __("{0} companies", [k.company_count]))}
+						${card(__("Total PO Value"), format_currency(k.grand_total, c), "#0f172a", k.company_count === 1 ? __("1 company") : __("{0} companies", [k.company_count]))}
 						${card(__("Paid"), format_currency(k.paid, c), "#15803d", __("{0}: {1}", [this.data.fy_label, format_currency(k.fy_paid, c)]))}
 						${card(__("In Process"), format_currency(k.in_process, c), "#1d4ed8", __("Draft payments awaiting approval"))}
-						${card(__("Remaining"), format_currency(k.remaining, c), k.remaining > 0 ? "#dc2626" : "#15803d", __("{0} companies with dues", [k.companies_with_dues]))}
+						${card(__("Remaining"), format_currency(k.remaining, c), k.remaining > 0 ? "#dc2626" : "#15803d", k.companies_with_dues === 1 ? __("1 company with dues") : __("{0} companies with dues", [k.companies_with_dues]))}
 						${card(__("Overdue"), format_currency(k.overdue_amount, c), k.overdue_amount > 0 ? "#b91c1c" : "#15803d", "")}
 					</div>
 				</div>`);
@@ -157,6 +158,7 @@ class CompanyPaymentDashboard {
 	}
 
 	render_chart(chart) {
+		// Compact paid-vs-remaining progress bar per company (calmer than a full bar chart).
 		const $wrap = this.$body.find(".vpd-chart-wrap");
 		const $c = this.$body.find(".vpd-chart").empty();
 		if (!chart.labels || !chart.labels.length) {
@@ -166,21 +168,27 @@ class CompanyPaymentDashboard {
 		$wrap.show();
 		this.$body
 			.find(".vpd-chart-title")
-			.text(__("Companies with the most remaining to pay ({0})", [chart.currency]));
-		new frappe.Chart($c[0], {
-			type: "bar",
-			height: 260,
-			data: {
-				labels: chart.labels,
-				datasets: [
-					{ name: __("Paid"), values: chart.paid },
-					{ name: __("Remaining"), values: chart.remaining },
-				],
-			},
-			barOptions: { stacked: 1 },
-			colors: ["#16a34a", "#dc2626"],
-			tooltipOptions: { formatTooltipY: (v) => format_currency(v, chart.currency) },
+			.text(__("Payment progress by company ({0})", [chart.currency]));
+		const esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));
+		let html = `<div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">`;
+		chart.labels.forEach((label, i) => {
+			const paid = flt(chart.paid[i]);
+			const remaining = flt(chart.remaining[i]);
+			const total = paid + remaining;
+			const pct = total > 0 ? Math.round((paid / total) * 100) : 0;
+			html += `
+				<div style="display:grid; grid-template-columns:minmax(160px, 260px) 1fr auto; align-items:center; gap:12px; font-size:12px;">
+					<div style="color:#334155; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${esc(label)}">${esc(label)}</div>
+					<div style="height:6px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+						<div style="height:100%; width:${pct}%; background:#64748b;"></div>
+					</div>
+					<div style="color:#475569; white-space:nowrap; text-align:right; min-width:220px;">
+						${__("{0}% paid", [pct])} · <span style="color:#0f172a; font-weight:600;">${format_currency(remaining, chart.currency)}</span> ${__("left")}
+					</div>
+				</div>`;
 		});
+		html += `</div>`;
+		$c.html(html);
 	}
 
 	render_table(companies) {
@@ -224,7 +232,7 @@ class CompanyPaymentDashboard {
 
 		companies.forEach((v, idx) => {
 			const key = `${v.company}||${v.currency}`;
-			const open = this.expanded.has(key);
+			const open = !this.collapsed.has(key);
 			const c = v.currency;
 			html += `
 				<tr class="vpd-company-row" data-key="${esc(key)}" style="cursor:pointer; background:${idx % 2 ? "#f8fafc" : "#fff"};">
@@ -252,8 +260,8 @@ class CompanyPaymentDashboard {
 		$t.find(".vpd-company-row").on("click", (e) => {
 			if ($(e.target).closest("a").length) return;
 			const key = $(e.currentTarget).attr("data-key");
-			if (this.expanded.has(key)) this.expanded.delete(key);
-			else this.expanded.add(key);
+			if (this.collapsed.has(key)) this.collapsed.delete(key);
+			else this.collapsed.add(key);
 			this.render_table(this.data.companies || []);
 		});
 	}
