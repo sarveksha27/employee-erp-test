@@ -1,0 +1,42 @@
+{
+ "content": null,
+ "creation": "2026-12-04 00:58:00.000000",
+ "docstatus": 0,
+ "doctype": "Page",
+ "icon": "fa fa-history",
+ "idx": 0,
+ "modified": "2026-12-04 00:58:00.000000",
+ "modified_by": "Administrator",
+ "module": "Payment Tracking",
+ "name": "vendor-payment-history",
+ "owner": "Administrator",
+ "page_name": "vendor-payment-history",
+ "roles": [
+  {
+   "role": "Accounts Clerk"
+  },
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "PO Generator"
+  },
+  {
+   "role": "PO Verifier"
+  },
+  {
+   "role": "PO Approver"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "script": null,
+ "standard": "Yes",
+ "style": null,
+ "system_page": 0,
+ "title": "Vendor Payment History"
+}
