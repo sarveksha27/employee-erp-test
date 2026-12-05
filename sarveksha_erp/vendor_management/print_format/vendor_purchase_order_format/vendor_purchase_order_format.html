@@ -76,6 +76,7 @@
       background-color: transparent !important;
       padding: 0 !important;
     }
+
     .print-format {
       background-color: transparent !important;
       background: transparent !important;
@@ -200,6 +201,7 @@
       white-space: nowrap;
     }
   }
+
   @media print {
     .po-screen-watermark {
       display: none !important;
@@ -210,18 +212,18 @@
 <div class="po-print-wrapper">
   {% set po_state = (doc.workflow_state or "Draft") | trim %}
   {% if po_state != "Approved" %}
-    {% if po_state == "Draft" %}
-      {% set watermark_text = "DRAFT" %}
-    {% elif po_state == "Generated (Yet to be Verified)" %}
-      {% set watermark_text = "NOT COMPLETED" %}
-    {% elif po_state == "Verified (Yet to be approved)" %}
-      {% set watermark_text = "NOT APPROVED" %}
-    {% elif po_state == "Cancelled" %}
-      {% set watermark_text = "CANCELLED" %}
-    {% else %}
-      {% set watermark_text = "NOT APPROVED" %}
-    {% endif %}
-    <div class="po-screen-watermark">{{ watermark_text }}</div>
+  {% if po_state == "Draft" %}
+  {% set watermark_text = "DRAFT" %}
+  {% elif po_state == "Generated (Yet to be Verified)" %}
+  {% set watermark_text = "NOT COMPLETED" %}
+  {% elif po_state == "Verified (Yet to be approved)" %}
+  {% set watermark_text = "NOT APPROVED" %}
+  {% elif po_state == "Cancelled" %}
+  {% set watermark_text = "CANCELLED" %}
+  {% else %}
+  {% set watermark_text = "NOT APPROVED" %}
+  {% endif %}
+  <div class="po-screen-watermark">{{ watermark_text }}</div>
   {% endif %}
 
   <!-- ── PO TITLE ── -->
@@ -238,7 +240,8 @@
     </colgroup>
     <tbody>
       <tr>
-        <td rowspan="{{ 7 if doc.po_type == 'Internal PO' else 6 }}" style="vertical-align:top; border-right:2px solid #000 !important;">
+        <td rowspan="{{ 7 if doc.po_type == 'Internal PO' else 6 }}"
+          style="vertical-align:top; border-right:2px solid #000 !important;">
           <span class="lbl">{{ vendor.supplier_name }}</span><br>
           {% if addr %}
           {% if addr.address_line1 %}{{ addr.address_line1 }},<br>{% endif %}
@@ -283,7 +286,8 @@
       </tr>
       <tr>
         <td class="lbl" style="border-top:1px solid #000 !important;">Currency :-</td>
-        <td style="border-top:1px solid #000 !important; border-left:1px solid #000 !important;">{{ doc.currency or "INR" }}</td>
+        <td style="border-top:1px solid #000 !important; border-left:1px solid #000 !important;">{{ doc.currency or
+          "INR" }}</td>
       </tr>
       {% if doc.po_type == "Internal PO" %}
       <tr>
@@ -311,10 +315,11 @@
           {% set addr_lines = raw_address.split("\n") %}
           {% set clean_lines = [] %}
           {% for line in addr_lines %}
-            {% set stripped = line.strip() %}
-            {% if stripped and not stripped.startswith("Tax ID") and not stripped.startswith("GSTIN") and not stripped.startswith("PAN:") and not stripped.startswith("PAN :") %}
-              {% set _ = clean_lines.append(stripped) %}
-            {% endif %}
+          {% set stripped = line.strip() %}
+          {% if stripped and not stripped.startswith("Tax ID") and not stripped.startswith("GSTIN") and not
+          stripped.startswith("PAN:") and not stripped.startswith("PAN :") %}
+          {% set _ = clean_lines.append(stripped) %}
+          {% endif %}
           {% endfor %}
           {% if clean_lines %}
           <br><span style="color:#333; font-size:8.5px;">{{ clean_lines | join("<br>") }}</span>
@@ -322,7 +327,7 @@
           {% set tax_val = doc.company_gstin or company.tax_id %}
           {% set pan_val = doc.company_pan or company.get("custom_pan") or company.get("pan") %}
           {% if not pan_val and tax_val and tax_val|length == 15 %}
-            {% set pan_val = tax_val[2:12] %}
+          {% set pan_val = tax_val[2:12] %}
           {% endif %}
           <br><span style="color:#333; font-size:8.5px;">Tax ID / GSTIN: {{ tax_val or "—" }}</span>
           <br><span style="color:#333; font-size:8.5px;">PAN: {{ pan_val or "—" }}</span>
@@ -400,18 +405,22 @@
         <td class="center" style="border-top:none !important;">{{ item.unit or "Nos" }}</td>
         <td class="center" style="border-top:none !important;">{{ item.quantity }}</td>
         {% if not is_internal_po %}
-        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(item.rate, currency=None) }}</td>
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(item.rate,
+          currency=None) }}</td>
         {% endif %}
         {% if is_internal_po %}
-          {% if loop.last %}
-            {% set display_amount = doc.grand_total - internal_amounts.distributed %}
-          {% else %}
-            {% set display_amount = ((doc.grand_total * (item.taxable_amount or 0)) / doc.taxable_value) | round(2) if doc.taxable_value else 0 %}
-            {% set internal_amounts.distributed = internal_amounts.distributed + display_amount %}
-          {% endif %}
-          <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(display_amount, currency=None) }}</td>
+        {% if loop.last %}
+        {% set display_amount = doc.grand_total - internal_amounts.distributed %}
         {% else %}
-          <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(item.taxable_amount, currency=None) }}</td>
+        {% set display_amount = ((doc.grand_total * (item.taxable_amount or 0)) / doc.taxable_value) | round(2) if
+        doc.taxable_value else 0 %}
+        {% set internal_amounts.distributed = internal_amounts.distributed + display_amount %}
+        {% endif %}
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(display_amount,
+          currency=None) }}</td>
+        {% else %}
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{
+          frappe.utils.fmt_money(item.taxable_amount, currency=None) }}</td>
         {% endif %}
       </tr>
       {% endfor %}
@@ -429,10 +438,12 @@
         <td class="center" style="border-top:none !important;">{{ doc.unit or "Nos" }}</td>
         <td class="center" style="border-top:none !important;">{{ doc.quantity }}</td>
         {% if not is_internal_po %}
-        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.rate, currency=None) }}</td>
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.rate,
+          currency=None) }}</td>
         {% endif %}
         <td class="right" style="border-top:none !important;">
-          {% if is_internal_po %}{{ curr_sym }} {{ frappe.utils.fmt_money(doc.grand_total, currency=None) }}{% else %}{{ curr_sym }} {{ frappe.utils.fmt_money(doc.taxable_value, currency=None) }}{% endif %}
+          {% if is_internal_po %}{{ curr_sym }} {{ frappe.utils.fmt_money(doc.grand_total, currency=None) }}{% else %}{{
+          curr_sym }} {{ frappe.utils.fmt_money(doc.taxable_value, currency=None) }}{% endif %}
         </td>
       </tr>
       {% endif %}
@@ -441,44 +452,53 @@
       <!-- Taxable Amount Row (Reflecting before GST) -->
       <tr>
         <td colspan="7" class="right lbl" style="border-top:none !important;">Taxable Amount</td>
-        <td class="right lbl" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.taxable_value or doc.cumulative_items_total or 0, currency=None) }}</td>
+        <td class="right lbl" style="border-top:none !important;">{{ curr_sym }} {{
+          frappe.utils.fmt_money(doc.taxable_value or doc.cumulative_items_total or 0, currency=None) }}</td>
       </tr>
 
       <!-- Tax rows: GST Amount -->
       {% if doc.tax_amount and doc.tax_amount > 0 %}
       <tr>
-        <td colspan="7" class="right lbl" style="border-top:none !important;">GST Amount{% if doc.gst_percentage %} @ {{ doc.gst_percentage }}%{% endif %}</td>
-        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.tax_amount, currency=None) }}</td>
+        <td colspan="7" class="right lbl" style="border-top:none !important;">GST Amount{% if doc.gst_percentage %} @ {{
+          doc.gst_percentage }}%{% endif %}</td>
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.tax_amount,
+          currency=None) }}</td>
       </tr>
       {% elif doc.igst_amount and doc.igst_amount > 0 %}
       <tr>
-        <td colspan="7" class="right lbl" style="border-top:none !important;">GST Amount{% if doc.gst_percentage %} @ {{ doc.gst_percentage }}%{% endif %}</td>
-        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.igst_amount, currency=None) }}</td>
+        <td colspan="7" class="right lbl" style="border-top:none !important;">GST Amount{% if doc.gst_percentage %} @ {{
+          doc.gst_percentage }}%{% endif %}</td>
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.igst_amount,
+          currency=None) }}</td>
       </tr>
       {% endif %}
 
       {% if doc.freight and doc.freight > 0 %}
       <tr>
         <td colspan="7" class="right" style="border-top:none !important;">Freight Charges</td>
-        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.freight, currency=None) }}</td>
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.freight,
+          currency=None) }}</td>
       </tr>
       {% endif %}
       {% if doc.insurance and doc.insurance > 0 %}
       <tr>
         <td colspan="7" class="right" style="border-top:none !important;">Insurance Charges</td>
-        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.insurance, currency=None) }}</td>
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.insurance,
+          currency=None) }}</td>
       </tr>
       {% endif %}
       {% if doc.custom_charges and doc.custom_charges > 0 %}
       <tr>
         <td colspan="7" class="right" style="border-top:none !important;">Custom Clearance Charges</td>
-        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.custom_charges, currency=None) }}</td>
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{
+          frappe.utils.fmt_money(doc.custom_charges, currency=None) }}</td>
       </tr>
       {% endif %}
       {% if doc.other_charges and doc.other_charges > 0 %}
       <tr>
         <td colspan="7" class="right" style="border-top:none !important;">Other Charges</td>
-        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.other_charges, currency=None) }}</td>
+        <td class="right" style="border-top:none !important;">{{ curr_sym }} {{
+          frappe.utils.fmt_money(doc.other_charges, currency=None) }}</td>
       </tr>
       {% endif %}
 
@@ -494,8 +514,10 @@
       </tr>
       {% else %}
       <tr>
-        <td colspan="{{ item_summary_colspan }}" class="right lbl" style="border-top:none !important; font-size:10px;">TOTAL AMOUNT (INCL. INTERNAL MARGIN)</td>
-        <td class="right lbl" style="border-top:none !important; font-size:10px;">{{ doc.get_formatted("grand_total") }}</td>
+        <td colspan="{{ item_summary_colspan }}" class="right lbl" style="border-top:none !important; font-size:10px;">
+          TOTAL AMOUNT (INCL. INTERNAL MARGIN)</td>
+        <td class="right lbl" style="border-top:none !important; font-size:10px;">{{ doc.get_formatted("grand_total") }}
+        </td>
       </tr>
       {% endif %}
     </tbody>
@@ -530,11 +552,13 @@
             </tr>
             <tr>
               <td class="lbl" style="border-top:none !important;">Advance Amount</td>
-              <td style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.advance_amount or 0, currency=None) }}</td>
+              <td style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.advance_amount or 0,
+                currency=None) }}</td>
             </tr>
             <tr>
               <td class="lbl" style="border-top:none !important;">Balance Due</td>
-              <td class="lbl" style="border-top:none !important;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.balance_due or doc.grand_total or 0, currency=None) }}</td>
+              <td class="lbl" style="border-top:none !important;">{{ curr_sym }} {{
+                frappe.utils.fmt_money(doc.balance_due or doc.grand_total or 0, currency=None) }}</td>
             </tr>
             <tr>
               <td class="lbl" style="border-top:none !important;">Vendor Bank</td>
@@ -556,7 +580,15 @@
       <td style="vertical-align:top; padding-left:4px; border:none !important; background:transparent !important;">
         <div class="section-head">LOGISTICS &amp; SHIPPING</div>
         {% set dest_check = ((doc.warehouse or "") + " " + (doc.delivery_location or "")) | lower %}
-        {% set is_dest_india = "india" in dest_check or "maharashtra" in dest_check or "gujarat" in dest_check or "karnataka" in dest_check or "tamil nadu" in dest_check or "telangana" in dest_check or "andhra" in dest_check or "delhi" in dest_check or "rajasthan" in dest_check or "haryana" in dest_check or "uttar pradesh" in dest_check or "madhya pradesh" in dest_check or "kerala" in dest_check or "punjab" in dest_check or "west bengal" in dest_check or "nashik" in dest_check or "mumbai" in dest_check or "pune" in dest_check or "ahmedabad" in dest_check or "bangalore" in dest_check or "chennai" in dest_check or "hyderabad" in dest_check or "kolkata" in dest_check or (not doc.warehouse and not doc.delivery_location) or (doc.currency == "INR" and not ("uae" in dest_check or "dubai" in dest_check or "usa" in dest_check or "uk" in dest_check or "china" in dest_check or "africa" in dest_check or "singapore" in dest_check)) %}
+        {% set is_dest_india = "india" in dest_check or "maharashtra" in dest_check or "gujarat" in dest_check or
+        "karnataka" in dest_check or "tamil nadu" in dest_check or "telangana" in dest_check or "andhra" in dest_check
+        or "delhi" in dest_check or "rajasthan" in dest_check or "haryana" in dest_check or "uttar pradesh" in
+        dest_check or "madhya pradesh" in dest_check or "kerala" in dest_check or "punjab" in dest_check or "west
+        bengal" in dest_check or "nashik" in dest_check or "mumbai" in dest_check or "pune" in dest_check or "ahmedabad"
+        in dest_check or "bangalore" in dest_check or "chennai" in dest_check or "hyderabad" in dest_check or "kolkata"
+        in dest_check or (not doc.warehouse and not doc.delivery_location) or (doc.currency == "INR" and not ("uae" in
+        dest_check or "dubai" in dest_check or "usa" in dest_check or "uk" in dest_check or "china" in dest_check or
+        "africa" in dest_check or "singapore" in dest_check)) %}
         <table class="fixed" style="margin-bottom:0;">
           <colgroup>
             <col style="width:45%">
@@ -574,159 +606,167 @@
             </tr>
             {% endif %}
             <tr>
-              <td class="lbl"{% if not is_dest_india %} style="border-top:none !important;"{% endif %}>Expected Delivery</td>
-              <td{% if not is_dest_india %} style="border-top:none !important;"{% endif %}>{{ doc.get_formatted("expected_delivery") or "—" }}</td>
-            </tr>
-            {% if doc.delivery_location %}
-            <tr>
-              <td class="lbl" style="border-top:none !important;">Delivery Location</td>
-              <td style="border-top:none !important;">{{ doc.delivery_location }}</td>
-            </tr>
-            {% else %}
-            <tr>
-              <td class="lbl" style="border-top:none !important;">Mode of Transport</td>
-              <td style="border-top:none !important;">{{ doc.transport_mode or "Road" }}</td>
-            </tr>
-            {% set mode = (doc.transport_mode or "Road")|lower %}
-            {% if "road" in mode or (not doc.transport_mode and (doc.transporter_name or doc.vehicle_number or doc.lr_number or doc.eway_bill_number)) %}
-              {% if doc.transporter_name %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Transporter</td>
-                <td style="border-top:none !important;">{{ doc.transporter_name }}</td>
-              </tr>
-              {% endif %}
-              {% if doc.vehicle_number %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Vehicle Number</td>
-                <td style="border-top:none !important;">{{ doc.vehicle_number }}</td>
-              </tr>
-              {% endif %}
-              {% if doc.lr_number %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">LR / Consignment No.</td>
-                <td style="border-top:none !important;">{{ doc.lr_number }}</td>
-              </tr>
-              {% endif %}
-              {% if doc.eway_bill_number %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">E-Way Bill No.</td>
-                <td style="border-top:none !important;">{{ doc.eway_bill_number }}</td>
-              </tr>
-              {% endif %}
-            {% elif "air" in mode %}
-              {% if doc.airport %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Airport</td>
-                <td style="border-top:none !important;">{{ doc.airport }}</td>
-              </tr>
-              {% endif %}
-              {% if doc.air_carrier %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Air Carrier</td>
-                <td style="border-top:none !important;">{{ doc.air_carrier }}</td>
-              </tr>
-              {% endif %}
-              {% if doc.flight_number %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Flight Number</td>
-                <td style="border-top:none !important;">{{ doc.flight_number }}</td>
-              </tr>
-              {% endif %}
-              {% if doc.awb_number %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">AWB Number</td>
-                <td style="border-top:none !important;">{{ doc.awb_number }}</td>
-              </tr>
-              {% endif %}
-            {% elif "sea" in mode %}
-              {% if doc.port %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Port of Shipment</td>
-                <td style="border-top:none !important;">{{ doc.port }}</td>
-              </tr>
-              {% endif %}
-              {% if doc.shipment_type %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Shipment Type</td>
-                <td style="border-top:none !important;">{{ doc.shipment_type }}{% if doc.shipment_subtype %} ({{ doc.shipment_subtype }}){% endif %}</td>
-              </tr>
-              {% endif %}
-              {% if doc.cha %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">CHA Agent</td>
-                <td style="border-top:none !important;">{{ doc.cha }}</td>
-              </tr>
-              {% endif %}
-            {% elif "courier" in mode %}
-              {% if doc.courier_service %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Courier Service</td>
-                <td style="border-top:none !important;">{{ doc.courier_service }}</td>
-              </tr>
-              {% endif %}
-              {% if doc.tracking_number %}
-              <tr>
-                <td class="lbl" style="border-top:none !important;">Tracking / Docket No.</td>
-                <td style="border-top:none !important;">{{ doc.tracking_number }}</td>
-              </tr>
-              {% endif %}
-            {% endif %}
-            {% endif %}
-            {% if doc.warehouse %}
-            <tr>
-              <td class="lbl" style="border-top:none !important;">Destination Warehouse</td>
-              <td style="border-top:none !important;">{{ doc.warehouse|replace('\n', '<br>') }}</td>
-            </tr>
-            {% endif %}
-            {% if doc.container_number %}
-            <tr>
-              <td class="lbl" style="border-top:none !important;">Container No.</td>
-              <td style="border-top:none !important;">{{ doc.container_number }}</td>
-            </tr>
-            {% endif %}
-            <tr>
-              <td class="lbl" style="border-top:none !important;">SRI GSTIN</td>
-              <td style="border-top:none !important;">{{ company.tax_id or "—" }}</td>
-            </tr>
-            <tr>
-              <td class="lbl" style="border-top:none !important;">IEC Code</td>
-              <td style="border-top:none !important;">{{ company.custom_import_export_code or "AFTFS2557J" }}</td>
-            </tr>
-          </tbody>
-        </table>
+              <td class="lbl" {% if not is_dest_india %} style="border-top:none !important;" {% endif %}>Expected
+                Delivery</td>
+              <td{% if not is_dest_india %} style="border-top:none !important;" {% endif %}>{{
+                doc.get_formatted("expected_delivery") or "—" }}
       </td>
     </tr>
+    {% if doc.delivery_location %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Delivery Location</td>
+      <td style="border-top:none !important;">{{ doc.delivery_location }}</td>
+    </tr>
+    {% else %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Mode of Transport</td>
+      <td style="border-top:none !important;">{{ doc.transport_mode or "Road" }}</td>
+    </tr>
+    {% set mode = (doc.transport_mode or "Road")|lower %}
+    {% if "road" in mode or (not doc.transport_mode and (doc.transporter_name or doc.vehicle_number or doc.lr_number or
+    doc.eway_bill_number)) %}
+    {% if doc.transporter_name %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Transporter</td>
+      <td style="border-top:none !important;">{{ doc.transporter_name }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.vehicle_number %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Vehicle Number</td>
+      <td style="border-top:none !important;">{{ doc.vehicle_number }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.lr_number %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">LR / Consignment No.</td>
+      <td style="border-top:none !important;">{{ doc.lr_number }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.eway_bill_number %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">E-Way Bill No.</td>
+      <td style="border-top:none !important;">{{ doc.eway_bill_number }}</td>
+    </tr>
+    {% endif %}
+    {% elif "air" in mode %}
+    {% if doc.airport %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Airport</td>
+      <td style="border-top:none !important;">{{ doc.airport }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.air_carrier %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Air Carrier</td>
+      <td style="border-top:none !important;">{{ doc.air_carrier }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.flight_number %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Flight Number</td>
+      <td style="border-top:none !important;">{{ doc.flight_number }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.awb_number %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">AWB Number</td>
+      <td style="border-top:none !important;">{{ doc.awb_number }}</td>
+    </tr>
+    {% endif %}
+    {% elif "sea" in mode %}
+    {% if doc.port %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Port of Shipment</td>
+      <td style="border-top:none !important;">{{ doc.port }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.shipment_type %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Shipment Type</td>
+      <td style="border-top:none !important;">{{ doc.shipment_type }}{% if doc.shipment_subtype %} ({{
+        doc.shipment_subtype }}){% endif %}</td>
+    </tr>
+    {% endif %}
+    {% if doc.cha %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">CHA Agent</td>
+      <td style="border-top:none !important;">{{ doc.cha }}</td>
+    </tr>
+    {% endif %}
+    {% elif "courier" in mode %}
+    {% if doc.courier_service %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Courier Service</td>
+      <td style="border-top:none !important;">{{ doc.courier_service }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.tracking_number %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Tracking / Docket No.</td>
+      <td style="border-top:none !important;">{{ doc.tracking_number }}</td>
+    </tr>
+    {% endif %}
+    {% endif %}
+    {% endif %}
+    {% if doc.warehouse %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Destination Warehouse</td>
+      <td style="border-top:none !important;">{{ doc.warehouse|replace('\n', '<br>') }}</td>
+    </tr>
+    {% endif %}
+    {% if doc.container_number %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">Container No.</td>
+      <td style="border-top:none !important;">{{ doc.container_number }}</td>
+    </tr>
+    {% endif %}
+    <tr>
+      <td class="lbl" style="border-top:none !important;">SRI GSTIN</td>
+      <td style="border-top:none !important;">{{ company.tax_id or "—" }}</td>
+    </tr>
+    <tr>
+      <td class="lbl" style="border-top:none !important;">IEC Code</td>
+      <td style="border-top:none !important;">{{ company.custom_import_export_code or "AFTFS2557J" }}</td>
+    </tr>
+    </tbody>
+  </table>
+  </td>
+  </tr>
   </table>
   {% endif %}
 
   <!-- ── TERMS & CONDITIONS ── -->
   {% if not is_internal_po %}
   <div style="margin-top: 6px;"></div>
-  {% set rendered_custom_terms = doc.custom_terms or frappe.db.get_value("Vendor Purchase Order", doc.name, "custom_terms") %}
+  {% set rendered_custom_terms = doc.custom_terms or frappe.db.get_value("Vendor Purchase Order", doc.name,
+  "custom_terms") %}
   {% set st_terms_list = [] %}
   {% if doc.standard_terms %}
-    {% for row in doc.standard_terms|sort(attribute="idx") %}
-      {% if row.standard_term and frappe.db.exists("Terms and Conditions", row.standard_term) %}
-        {% set st_doc = frappe.get_doc("Terms and Conditions", row.standard_term) %}
-        {% set _ = st_terms_list.append({"title": row.standard_term, "terms": st_doc.terms}) %}
-      {% endif %}
-    {% endfor %}
+  {% for row in doc.standard_terms|sort(attribute="idx") %}
+  {% if row.standard_term and frappe.db.exists("Terms and Conditions", row.standard_term) %}
+  {% set st_doc = frappe.get_doc("Terms and Conditions", row.standard_term) %}
+  {% set _ = st_terms_list.append({"title": row.standard_term, "terms": st_doc.terms}) %}
+  {% endif %}
+  {% endfor %}
   {% endif %}
 
-  {# Fetch default Terms and Conditions from the database if neither custom nor standard terms are explicitly set on doc #}
+  {# Fetch default Terms and Conditions from the database if neither custom nor standard terms are explicitly set on doc
+  #}
   {% if not rendered_custom_terms and not st_terms_list %}
-    {% set default_term_name = "Standard Domestic PO Terms" if is_dest_india else "Standard Export PO Terms" %}
-    {% if not frappe.db.exists("Terms and Conditions", default_term_name) %}
-      {% set default_term_name = "Standard Export PO Terms" if frappe.db.exists("Terms and Conditions", "Standard Export PO Terms") else None %}
-    {% endif %}
-    {% if not default_term_name %}
-      {% set any_term = frappe.db.get_value("Terms and Conditions", {}, "name") %}
-      {% if any_term %}{% set default_term_name = any_term %}{% endif %}
-    {% endif %}
-    {% if default_term_name and frappe.db.exists("Terms and Conditions", default_term_name) %}
-      {% set st_doc = frappe.get_doc("Terms and Conditions", default_term_name) %}
-      {% set _ = st_terms_list.append({"title": default_term_name, "terms": st_doc.terms}) %}
-    {% endif %}
+  {% set default_term_name = "Standard Domestic PO Terms" if is_dest_india else "Standard Export PO Terms" %}
+  {% if not frappe.db.exists("Terms and Conditions", default_term_name) %}
+  {% set default_term_name = "Standard Export PO Terms" if frappe.db.exists("Terms and Conditions", "Standard Export PO
+  Terms") else None %}
+  {% endif %}
+  {% if not default_term_name %}
+  {% set any_term = frappe.db.get_value("Terms and Conditions", {}, "name") %}
+  {% if any_term %}{% set default_term_name = any_term %}{% endif %}
+  {% endif %}
+  {% if default_term_name and frappe.db.exists("Terms and Conditions", default_term_name) %}
+  {% set st_doc = frappe.get_doc("Terms and Conditions", default_term_name) %}
+  {% set _ = st_terms_list.append({"title": default_term_name, "terms": st_doc.terms}) %}
+  {% endif %}
   {% endif %}
 
   <p style="margin:0 0 4px 0;"><strong><u>Terms &amp; Conditions :-</u></strong></p>
@@ -735,21 +775,16 @@
       <tr>
         <td style="line-height:1.4;">
           {% if st_terms_list %}
-            {% for item in st_terms_list %}
-              <div class="standard-terms-print" style="margin-bottom: 6px;">
-                {% if st_terms_list|length > 1 %}<strong>{{ item.title }}</strong>{% endif %}
-                <div>{{ item.terms|safe }}</div>
-              </div>
-            {% endfor %}
+          {% for item in st_terms_list %}
+          <div class="standard-terms-print" style="margin-bottom: 6px;">
+            {% if st_terms_list|length > 1 %}<strong>{{ item.title }}</strong>{% endif %}
+            <div>{{ item.terms|safe }}</div>
+          </div>
+          {% endfor %}
           {% endif %}
           {% if rendered_custom_terms %}
-            <div class="custom-terms-print" style="{% if st_terms_list %}margin-top: 6px;{% endif %}">
-              {{ rendered_custom_terms|safe }}
-            </div>
-          {% endif %}
-          {% if doc.custom_terms %}
-          <div class="custom-terms-print" style="margin-top: 6px;">
-            {{ doc.custom_terms }}
+          <div class="custom-terms-print" style="{% if st_terms_list %}margin-top: 6px;{% endif %}">
+            {{ rendered_custom_terms|safe }}
           </div>
           {% endif %}
         </td>
@@ -802,7 +837,6 @@
     </tbody>
   </table>
   {% endif %}
-
 
 
   <!-- ── SIGNATURES ── -->
