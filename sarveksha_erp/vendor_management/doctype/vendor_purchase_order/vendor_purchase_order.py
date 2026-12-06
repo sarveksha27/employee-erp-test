@@ -1828,6 +1828,21 @@ def has_permission(doc, ptype="read", user=None):
             return True
         return False
 
+    # Finance users (without Procurement or Admin roles) can only access Approved POs
+    finance_roles = {"Accounts Clerk", "Accounts Manager", "Accounts User"}
+    procurement_or_admin = {
+        "System Manager",
+        "Administrator",
+        "PO Generator",
+        "PO Verifier",
+        "PO Approver",
+        "Purchase User",
+        "Purchase Manager",
+    }
+    if finance_roles.intersection(user_roles) and not procurement_or_admin.intersection(user_roles):
+        if doc and (doc.workflow_state != "Approved" or doc.docstatus != 1):
+            return False
+
     return True
 
 
@@ -1848,6 +1863,19 @@ def get_permission_query_conditions(user=None):
     # If user is a PO Verifier and not a PO Generator, restrict view
     if "PO Verifier" in user_roles and "PO Generator" not in user_roles:
         return "(`tabVendor Purchase Order`.workflow_state in ('Generated (Yet to be Verified)', 'Verified (Yet to be approved)', 'Approved'))"
+
+    # Finance users (without Procurement or Admin roles) must see only Approved POs
+    finance_roles = {"Accounts Clerk", "Accounts Manager", "Accounts User"}
+    procurement_or_admin = {
+        "System Manager",
+        "PO Generator",
+        "PO Verifier",
+        "PO Approver",
+        "Purchase User",
+        "Purchase Manager",
+    }
+    if finance_roles.intersection(user_roles) and not procurement_or_admin.intersection(user_roles):
+        return "(`tabVendor Purchase Order`.workflow_state = 'Approved' AND `tabVendor Purchase Order`.docstatus = 1)"
 
     return ""
 
