@@ -29,7 +29,10 @@ app_include_js = "/assets/sarveksha_erp/js/sarveksha_erp.js"
 doctype_js = {
     "Purchase Invoice": "public/js/purchase_invoice.js",
     "Payment Entry": "public/js/payment_entry.js",
-    "Vendor Purchase Order": "public/js/vendor_fy_payment_history.js",
+    "Vendor Purchase Order": [
+        "public/js/vendor_fy_payment_history.js",
+        "public/js/po_payment_summary.js",
+    ],
 }
 
 doctype_list_js = {
