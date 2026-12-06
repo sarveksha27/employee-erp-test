@@ -932,7 +932,6 @@
       "read_only": 1
     },
     {
-<<<<<<< HEAD
       "fieldname": "sec_material_receipt",
       "fieldtype": "Section Break",
       "label": "Material Receipt & Tax Invoice",
