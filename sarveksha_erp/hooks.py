@@ -244,6 +244,9 @@ override_whitelisted_methods = {
 # Hook on document methods and events
 
 doc_events = {
+    "Purchase Receipt": {
+        "before_submit": "sarveksha_erp.payment_tracking.events.purchase_receipt_events.validate_payment_before_submit"
+    },
     "Payment Terms Template": {
         "validate": "sarveksha_erp.payment_tracking.payment_terms_validator.validate_payment_terms_template"
     },
