@@ -7,6 +7,21 @@ from frappe import _
 from frappe.utils import flt, fmt_money, getdate, nowdate
 
 
+def calculate_net_payment_amount(payable_amount, deduction_amount):
+    payable_amount = flt(payable_amount, 2)
+    deduction_amount = flt(deduction_amount, 2)
+
+    if deduction_amount < 0:
+        frappe.throw(_("Deduction amount cannot be negative."), frappe.ValidationError)
+    if deduction_amount > payable_amount:
+        frappe.throw(
+            _("Deduction amount cannot exceed the payable amount."),
+            frappe.ValidationError,
+        )
+
+    return flt(payable_amount - deduction_amount, 2)
+
+
 @frappe.whitelist()
 def get_po_payment_summary_for_generator(po_name):
     """
@@ -302,6 +317,9 @@ def generate_payment_entry_against_po(
     payment_term=None,
     milestone_row_id=None,
     user_remarks=None,
+    deduction_reason=None,
+    deduction_amount=0,
+    deduction_account=None,
 ):
     """
     Creates an official ERPNext Payment Entry directly linked to an individual Vendor Purchase Order.
@@ -321,6 +339,15 @@ def generate_payment_entry_against_po(
     amount = flt(amount, 2)
     if amount <= 0:
         frappe.throw(_("Payment amount must be greater than zero."), frappe.ValidationError)
+
+    deduction_amount = flt(deduction_amount, 2)
+    net_payment_amount = calculate_net_payment_amount(amount, deduction_amount)
+    deduction_reason = (deduction_reason or "").strip()
+    if deduction_amount and (not deduction_reason or not deduction_account):
+        frappe.throw(
+            _("A deduction reason and account are required when a deduction is entered."),
+            frappe.ValidationError,
+        )
 
     currency = po.currency or "INR"
     now_d = getdate(nowdate())
@@ -348,6 +375,34 @@ def generate_payment_entry_against_po(
             "name",
         )
 
+    deduction_account_doc = None
+    deduction_cost_center = company_doc.cost_center
+    if deduction_amount:
+        deduction_account_doc = frappe.db.get_value(
+            "Account",
+            deduction_account,
+            ["company", "root_type", "account_currency", "is_group", "disabled"],
+            as_dict=True,
+        )
+        if (
+            not deduction_account_doc
+            or deduction_account_doc.company != po.company
+            or deduction_account_doc.is_group
+            or deduction_account_doc.disabled
+            or deduction_account_doc.root_type not in {"Income", "Liability"}
+            or deduction_account_doc.account_currency != company_doc.default_currency
+        ):
+            frappe.throw(
+                _("Select an active Income or Liability account in the Purchase Order company."),
+                frappe.ValidationError,
+            )
+        if not deduction_cost_center:
+            deduction_cost_center = frappe.db.get_value(
+                "Cost Center",
+                {"company": po.company, "is_group": 0, "disabled": 0},
+                "name",
+            )
+
     # Determine Payment Term descriptor
     term_label = payment_term or payment_target_type or "Vendor Payment"
     if payment_target_type == "Advance" and not payment_term:
@@ -362,6 +417,12 @@ def generate_payment_entry_against_po(
     )
     if user_remarks:
         constructed_remarks += f" Note: {user_remarks.strip()}"
+    if deduction_amount:
+        constructed_remarks += (
+            f" Deduction ({deduction_reason}): {currency} "
+            f"{fmt_money(deduction_amount, currency=currency)}; final payment to vendor: "
+            f"{currency} {fmt_money(net_payment_amount, currency=currency)}."
+        )
 
     # Auto-generate reference number if blank
     if not reference_no:
@@ -376,6 +437,8 @@ def generate_payment_entry_against_po(
     pe.company = po.company
     pe.paid_amount = amount
     pe.received_amount = amount
+    if deduction_amount:
+        pe.source_exchange_rate = flt(po.exchange_rate) or 1.0
     pe.target_exchange_rate = flt(po.exchange_rate) or 1.0
     pe.paid_from = paid_from
     pe.paid_to = paid_to
@@ -398,6 +461,30 @@ def generate_payment_entry_against_po(
         pe.custom_payment_term_milestone = payment_term
     if pe_meta.has_field("custom_milestone_row_id") and milestone_row_id:
         pe.custom_milestone_row_id = milestone_row_id
+
+    if deduction_amount:
+        if not deduction_cost_center:
+            frappe.throw(
+                _("Set a default Cost Center for {0} before recording a deduction.").format(po.company),
+                frappe.ValidationError,
+            )
+        deduction_base_amount = flt(
+            deduction_amount * pe.source_exchange_rate,
+            2,
+        )
+        pe.append(
+            "taxes",
+            {
+                "add_deduct_tax": "Deduct",
+                "charge_type": "Actual",
+                "account_head": deduction_account,
+                "description": deduction_reason,
+                "tax_amount": deduction_base_amount,
+                "base_tax_amount": deduction_base_amount,
+                "cost_center": deduction_cost_center,
+                "included_in_paid_amount": 0,
+            },
+        )
 
     # Check for linked submitted or draft Purchase Invoice
     linked_inv = po.purchase_invoice or frappe.db.get_value(
@@ -440,6 +527,9 @@ def generate_payment_entry_against_po(
         "payment_entry": pe.name,
         "amount": amount,
         "formatted_amount": fmt_money(amount, currency=currency),
+        "deduction_amount": deduction_amount,
+        "net_payment_amount": net_payment_amount,
+        "formatted_net_payment_amount": fmt_money(net_payment_amount, currency=currency),
         "po_name": po.name,
         "po_ref": po_display,
         "vendor": po.vendor,

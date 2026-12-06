@@ -48,6 +48,7 @@ from sarveksha_erp.payment_tracking.events.payment_entry_events import (
     on_payment_entry_submit,
     recalculate_po_payment_status,
 )
+from sarveksha_erp.payment_tracking.payment_generator import calculate_net_payment_amount
 
 
 class TestPaymentTracking(FrappeTestCase):
@@ -568,6 +569,20 @@ class TestPaymentTracking(FrappeTestCase):
         self.assertEqual(po.payment_tracking_status, "Paid")
         self.assertEqual(po.payment_workflow_status, "Paid")
         self.assertEqual(po.payment_fully_paid, 1)
+
+    def test_net_payment_amount_subtracts_deduction(self):
+        self.assertEqual(calculate_net_payment_amount(1000, 125), 875)
+
+    def test_net_payment_amount_without_deduction_is_unchanged(self):
+        self.assertEqual(calculate_net_payment_amount(1000, 0), 1000)
+
+    def test_deduction_cannot_exceed_payable_amount(self):
+        with self.assertRaises(frappe.ValidationError):
+            calculate_net_payment_amount(1000, 1000.01)
+
+    def test_negative_deduction_is_rejected(self):
+        with self.assertRaises(frappe.ValidationError):
+            calculate_net_payment_amount(1000, -1)
 
 
 
