@@ -121,6 +121,16 @@
     "payment_tracking_status",
     "payment_forwarded_by",
     "payment_forwarded_on",
+    "sec_po_payment_summary",
+    "payment_summary_html",
+    "advance_or_milestone_percent",
+    "amount_to_pay_now",
+    "remaining_balance_preview",
+    "payment_summary_paid_basis",
+    "col_po_payment_summary",
+    "payment_summary_remarks",
+    "payment_summary_updated_by",
+    "payment_summary_updated_on",
     "sec_verification_approval",
     "col_verifier_panel",
     "verifier_comments",
@@ -913,6 +923,84 @@
       "read_only": 1
     },
     {
+      "collapsible": 0,
+      "depends_on": "eval:doc.workflow_state==='Approved' && doc.docstatus===1",
+      "description": "Finance Clerk view of the current installment. Use the Payment Summary button to set the installment percentage and remarks.",
+      "fieldname": "sec_po_payment_summary",
+      "fieldtype": "Section Break",
+      "label": "Payment Summary & Installment Breakup"
+    },
+    {
+      "fieldname": "payment_summary_html",
+      "fieldtype": "HTML",
+      "label": "Payment Summary & Installment Breakup"
+    },
+    {
+      "allow_on_submit": 1,
+      "fieldname": "advance_or_milestone_percent",
+      "fieldtype": "Percent",
+      "label": "Agreed Advance / Milestone %",
+      "no_copy": 1,
+      "read_only": 1
+    },
+    {
+      "allow_on_submit": 1,
+      "fieldname": "amount_to_pay_now",
+      "fieldtype": "Currency",
+      "label": "Amount to Be Paid Now",
+      "no_copy": 1,
+      "options": "currency",
+      "read_only": 1
+    },
+    {
+      "allow_on_submit": 1,
+      "fieldname": "remaining_balance_preview",
+      "fieldtype": "Currency",
+      "label": "Remaining Balance After This Installment",
+      "no_copy": 1,
+      "options": "currency",
+      "read_only": 1
+    },
+    {
+      "allow_on_submit": 1,
+      "fieldname": "payment_summary_paid_basis",
+      "fieldtype": "Currency",
+      "hidden": 1,
+      "label": "Amount Already Settled When Summary Saved",
+      "no_copy": 1,
+      "options": "currency",
+      "read_only": 1
+    },
+    {
+      "fieldname": "col_po_payment_summary",
+      "fieldtype": "Column Break"
+    },
+    {
+      "allow_on_submit": 1,
+      "fieldname": "payment_summary_remarks",
+      "fieldtype": "Small Text",
+      "label": "Payment Summary / Remarks",
+      "no_copy": 1,
+      "read_only": 1
+    },
+    {
+      "allow_on_submit": 1,
+      "fieldname": "payment_summary_updated_by",
+      "fieldtype": "Link",
+      "label": "Payment Summary Updated By",
+      "no_copy": 1,
+      "options": "User",
+      "read_only": 1
+    },
+    {
+      "allow_on_submit": 1,
+      "fieldname": "payment_summary_updated_on",
+      "fieldtype": "Datetime",
+      "label": "Payment Summary Updated On",
+      "no_copy": 1,
+      "read_only": 1
+    },
+    {
       "fieldname": "sec_verification_approval",
       "fieldtype": "Section Break",
       "label": "Section G: Verification & Approval Panel (Internal Notes)"
@@ -1122,7 +1210,7 @@
   "index_web_pages_for_search": 0,
   "is_submittable": 1,
   "links": [],
-  "modified": "2026-10-07 20:30:00.000000",
+  "modified": "2026-12-06 12:00:00.000000",
   "modified_by": "Administrator",
   "module": "Vendor Management",
   "name": "Vendor Purchase Order",
