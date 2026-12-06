@@ -54,6 +54,8 @@ def _insert_payment(
             "docstatus": docstatus,
         }
     )
+    if frappe.db.has_column("Payment Entry", "base_paid_amount_after_tax"):
+        pe.base_paid_amount_after_tax = paid_amount * rate
     pe.db_insert()
 
 
@@ -109,7 +111,8 @@ class TestBuildHistoryRows(IntegrationTestCase):
                 name="PE-3",
                 posting_date="2030-06-02",
                 company=INR_COMPANY,
-                paid_amount=90,
+                paid_amount=100,
+                base_paid_amount_after_tax=7470,
                 paid_from_account_currency="USD",
                 source_exchange_rate=83,
             ),
@@ -126,6 +129,7 @@ class TestBuildHistoryRows(IntegrationTestCase):
         self.assertEqual(rows[0]["net_paid_amount"], 9000)
         self.assertTrue(rows[0]["is_current_po"])
         self.assertFalse(rows[1]["is_current_po"])
+        self.assertEqual(rows[2]["net_paid_amount"], 90)
         self.assertEqual(rows[2]["deduction_amount"], 10)
         self.assertEqual(rows[2]["gross_amount"], 100)
 
