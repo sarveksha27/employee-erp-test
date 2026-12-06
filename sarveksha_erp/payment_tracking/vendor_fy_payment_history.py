@@ -7,7 +7,8 @@ Shown on Approved Vendor Purchase Orders so the Finance Clerk can see every comp
 payment made to the same vendor in the active Financial Year, across all POs and companies.
 
 Amount semantics for an ERPNext "Pay" Payment Entry:
-- ``paid_amount`` is what actually leaves the bank, i.e. the net amount paid to the vendor.
+- ``base_paid_amount_after_tax`` is the net amount paid to the vendor when a withholding tax
+  is present; older entries fall back to ``paid_amount``.
 - Rows in the ``deductions`` table (excluding exchange gain/loss) and tax rows marked
   "Deduct" (TDS / withholding) settle additional vendor liability without being paid out.
 - gross = net + deductions.
@@ -61,9 +62,14 @@ def get_vendor_fy_payment_history(vendor, po_name=None, as_of=None):
 
     from_date, to_date, label = get_financial_year_bounds(as_of)
 
+    after_tax_column = (
+        ", base_paid_amount_after_tax"
+        if frappe.db.has_column("Payment Entry", "base_paid_amount_after_tax")
+        else ""
+    )
     entries = frappe.db.sql(
-        """
-		SELECT name, posting_date, reference_no, company, paid_amount,
+        f"""
+		SELECT name, posting_date, reference_no, company, paid_amount{after_tax_column},
 			paid_from_account_currency, source_exchange_rate, remarks
 		FROM `tabPayment Entry`
 		WHERE docstatus = 1
@@ -110,9 +116,14 @@ def build_history_rows(entries, deductions_by_entry, po_refs_by_entry, company_c
 
     for e in entries:
         currency = e.get("paid_from_account_currency") or company_currency.get(e.get("company")) or ""
-        net = flt(e.get("paid_amount"), 2)
-        base_deduction = flt(deductions_by_entry.get(e.get("name")))
         rate = flt(e.get("source_exchange_rate")) or 1.0
+        raw_base_net_after_tax = e.get("base_paid_amount_after_tax")
+        net = (
+            flt(flt(raw_base_net_after_tax) / rate, 2)
+            if raw_base_net_after_tax is not None
+            else flt(e.get("paid_amount"), 2)
+        )
+        base_deduction = flt(deductions_by_entry.get(e.get("name")))
         if company_currency.get(e.get("company")) and currency != company_currency.get(e.get("company")):
             deduction = flt(base_deduction / rate, 2)
         else:

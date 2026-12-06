@@ -2743,11 +2743,51 @@ function show_payment_entry_generator_dialog(frm) {
 					},
 					{
 						fieldname: "payment_amount",
-						label: __("Amount to Pay ({0})", [s.currency]),
+						label: __("Scheduled Payable Amount ({0})", [s.currency]),
 						fieldtype: "Currency",
 						options: "currency",
 						default: mgr_details ? flt(mgr_details.amount, 2) : undefined,
 						reqd: 1,
+					},
+					{
+						fieldname: "sec_deductions",
+						fieldtype: "Section Break",
+						label: __("Deductions / TDS"),
+					},
+					{
+						fieldname: "deduction_reason",
+						label: __("Deduction Type / Reason"),
+						fieldtype: "Data",
+					},
+					{
+						fieldname: "deduction_amount",
+						label: __("Deduction Amount ({0})", [s.currency]),
+						fieldtype: "Currency",
+						options: "currency",
+						default: 0,
+					},
+					{
+						fieldname: "deduction_account",
+						label: __("Deduction Account"),
+						fieldtype: "Link",
+						options: "Account",
+						get_query: function () {
+							return {
+								filters: {
+									company: s.company,
+									root_type: ["in", ["Income", "Liability"]],
+									is_group: 0,
+									disabled: 0,
+								},
+							};
+						},
+					},
+					{
+						fieldname: "net_payment_amount",
+						label: __("Final Payment to Vendor ({0})", [s.currency]),
+						fieldtype: "Currency",
+						options: "currency",
+						read_only: 1,
 					},
 					{
 						fieldname: "sec_execution",
@@ -2803,8 +2843,21 @@ function show_payment_entry_generator_dialog(frm) {
 				primary_action_label: __("Generate Payment Entry"),
 				primary_action: function (values) {
 					const amount = flt(values.payment_amount, 2);
+					const deduction_amount = flt(values.deduction_amount, 2);
 					if (amount <= 0) {
 						frappe.msgprint(__("Please enter a valid payment amount greater than zero."));
+						return;
+					}
+					if (deduction_amount < 0) {
+						frappe.msgprint(__("Deduction amount cannot be negative."));
+						return;
+					}
+					if (deduction_amount > amount) {
+						frappe.msgprint(__("Deduction amount cannot exceed the scheduled payable amount."));
+						return;
+					}
+					if (deduction_amount > 0 && (!values.deduction_reason || !values.deduction_account)) {
+						frappe.msgprint(__("Enter a deduction type/reason and select a deduction account."));
 						return;
 					}
 					if (amount > flt(s.balance_due + 0.01, 2)) {
@@ -2836,6 +2889,9 @@ function show_payment_entry_generator_dialog(frm) {
 							payment_term: term_name,
 							milestone_row_id: milestone_row_id,
 							user_remarks: values.user_remarks,
+							deduction_reason: values.deduction_reason,
+							deduction_amount: deduction_amount,
+							deduction_account: values.deduction_account,
 						},
 						freeze: true,
 						freeze_message: __("Creating official Payment Entry..."),
@@ -2878,6 +2934,7 @@ function show_payment_entry_generator_dialog(frm) {
 
 			d.fields_dict.payment_target.$input.on("change", function () {
 				update_amount_for_target(d.get_value("payment_target"));
+				update_net_payment_amount();
 			});
 
 			d.fields_dict.selected_milestone.$input.on("change", function () {
@@ -2886,14 +2943,28 @@ function show_payment_entry_generator_dialog(frm) {
 				if (m) {
 					d.set_value("payment_amount", m.amount);
 					d.set_value("user_remarks", `Milestone Payment (${m.payment_term}) against PO ${s.ref_number}`);
+					update_net_payment_amount();
 				}
 			});
-
+			const update_net_payment_amount = function () {
+				d.set_value(
+					"net_payment_amount",
+					Math.max(
+						flt(d.get_value("payment_amount"), 2) -
+							flt(d.get_value("deduction_amount"), 2),
+						0,
+					),
+				);
+			};
+			d.fields_dict.payment_amount.$input.on("input change", update_net_payment_amount);
+			d.fields_dict.deduction_amount.$input.on("input change", update_net_payment_amount);
 			d.show();
+			update_net_payment_amount();
 			// Initialize amount unless pre-filled from Accounts Manager payment details
 			if (!mgr_details) {
 				update_amount_for_target(d.get_value("payment_target"));
 			}
+			update_net_payment_amount();
 		},
 	});
 }
