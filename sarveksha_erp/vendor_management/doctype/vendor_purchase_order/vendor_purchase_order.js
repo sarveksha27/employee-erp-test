@@ -1564,7 +1564,7 @@ function calculate_gst_and_totals(frm) {
 	const cumulative_items_total = total_taxable_value;
 	const cumulative_after_tax = flt(total_taxable_value + total_item_tax, 2);
 	const cumulative_after_logistics = flt(cumulative_after_tax + logistics_cost, 2);
-	const grand_total = flt(cumulative_after_logistics + internal_margin_amount, 2);
+	const grand_total = flt(cumulative_after_logistics, 2);
 	const advance_amount = flt(grand_total * (advance_pct / 100), 2);
 	const balance_due = flt(grand_total - advance_amount, 2);
 

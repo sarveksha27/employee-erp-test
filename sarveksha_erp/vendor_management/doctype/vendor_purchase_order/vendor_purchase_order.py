@@ -1069,12 +1069,11 @@ class VendorPurchaseOrder(Document):
             self.internal_margin_percentage = 0.0
             self.internal_margin_amount = 0.0
 
-        # Grand Total
+        # Grand Total (Internal Margin is excluded from total amount)
         self.grand_total = flt(
             self.taxable_value
             + self.tax_amount
-            + self.logistics_cost
-            + self.internal_margin_amount,
+            + self.logistics_cost,
             2
         )
 

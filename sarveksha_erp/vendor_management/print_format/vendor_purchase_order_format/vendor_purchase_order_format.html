@@ -299,6 +299,11 @@
     </tbody>
   </table>
 
+  {% if is_internal_po and doc.remarks %}
+  <div class="section-head" style="margin-top:6px;">REMARKS</div>
+  <div style="border:1px solid #cbd5e1; padding:6px 8px; margin-bottom:6px; font-size:9.5px; white-space:pre-wrap;">{{ doc.remarks | e }}</div>
+  {% endif %}
+
   <!-- ── SALUTATION ── -->
   <p>Dear Sir/Ma'am,</p>
   <p>We are pleased to release this Purchase Order for the supply of following items. Details and specifications
@@ -357,6 +362,11 @@
       {% endif %}
     </tbody>
   </table>
+
+  {% if is_internal_po and doc.remarks %}
+  <div class="section-head" style="margin-top:6px;">REMARKS</div>
+  <div style="border:1px solid #cbd5e1; padding:6px 8px; margin-bottom:6px; font-size:9.5px; white-space:pre-wrap;">{{ doc.remarks | e }}</div>
+  {% endif %}
 
   <!-- ── ITEM TABLE ── -->
   {% set is_internal_po = doc.po_type == "Internal PO" %}
@@ -522,6 +532,11 @@
       {% endif %}
     </tbody>
   </table>
+
+  {% if is_internal_po and doc.remarks %}
+  <div class="section-head" style="margin-top:6px;">REMARKS</div>
+  <div style="border:1px solid #cbd5e1; padding:6px 8px; margin-bottom:6px; font-size:9.5px; white-space:pre-wrap;">{{ doc.remarks | e }}</div>
+  {% endif %}
 
   <!-- ── PAYMENT + LOGISTICS (SIDE BY SIDE) ── -->
   {% if not is_internal_po %}
@@ -731,6 +746,11 @@
     </tr>
     </tbody>
   </table>
+
+  {% if is_internal_po and doc.remarks %}
+  <div class="section-head" style="margin-top:6px;">REMARKS</div>
+  <div style="border:1px solid #cbd5e1; padding:6px 8px; margin-bottom:6px; font-size:9.5px; white-space:pre-wrap;">{{ doc.remarks | e }}</div>
+  {% endif %}
   </td>
   </tr>
   </table>
@@ -791,6 +811,11 @@
       </tr>
     </tbody>
   </table>
+
+  {% if is_internal_po and doc.remarks %}
+  <div class="section-head" style="margin-top:6px;">REMARKS</div>
+  <div style="border:1px solid #cbd5e1; padding:6px 8px; margin-bottom:6px; font-size:9.5px; white-space:pre-wrap;">{{ doc.remarks | e }}</div>
+  {% endif %}
   {% endif %}
 
   <!-- ── ATTACHED DOCUMENTS INDEX (IF ANY) ── -->
@@ -836,6 +861,11 @@
       {% endfor %}
     </tbody>
   </table>
+
+  {% if is_internal_po and doc.remarks %}
+  <div class="section-head" style="margin-top:6px;">REMARKS</div>
+  <div style="border:1px solid #cbd5e1; padding:6px 8px; margin-bottom:6px; font-size:9.5px; white-space:pre-wrap;">{{ doc.remarks | e }}</div>
+  {% endif %}
   {% endif %}
 
 

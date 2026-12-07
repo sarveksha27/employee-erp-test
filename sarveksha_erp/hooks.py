@@ -244,13 +244,18 @@ override_whitelisted_methods = {
 # Hook on document methods and events
 
 doc_events = {
+    "Vendor Purchase Order": {
+        "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series"
+    },
     "Purchase Receipt": {
-        "before_submit": "sarveksha_erp.payment_tracking.events.purchase_receipt_events.validate_payment_before_submit"
+        "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
+        "before_submit": "sarveksha_erp.payment_tracking.events.purchase_receipt_events.validate_payment_before_submit",
     },
     "Payment Terms Template": {
         "validate": "sarveksha_erp.payment_tracking.payment_terms_validator.validate_payment_terms_template"
     },
     "Purchase Invoice": {
+        "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
         "validate": [
             "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.validate_vendor_purchase_invoice_reference",
             "sarveksha_erp.payment_tracking.bill_schedule_mapper.reallocate_invoice_milestone_schedule"
@@ -262,6 +267,7 @@ doc_events = {
         "on_update_after_submit": "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.sync_vendor_purchase_order_payment_status",
     },
     "Payment Entry": {
+        "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
         "after_insert": "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_change",
         "on_update": "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_change",
         "on_trash": "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_trash",
