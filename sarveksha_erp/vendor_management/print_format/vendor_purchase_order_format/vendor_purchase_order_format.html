@@ -575,17 +575,22 @@
               <td class="lbl" style="border-top:none !important;">{{ curr_sym }} {{
                 frappe.utils.fmt_money(doc.balance_due or doc.grand_total or 0, currency=None) }}</td>
             </tr>
+            {% set v_ba = frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor, "is_default": 1}, ["bank", "bank_account_no"], as_dict=True) or frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor}, ["bank", "bank_account_no"], as_dict=True) or {} %}
+            {% set v_supp_bank = frappe.db.get_value("Supplier", doc.vendor, ["custom_bank_name", "custom_account_number", "custom_ifsc"], as_dict=True) or {} %}
+            {% set p_bank = doc.vendor_bank_name or v_supp_bank.get("custom_bank_name") or v_ba.get("bank") or "" %}
+            {% set p_acct = doc.vendor_account_number or v_supp_bank.get("custom_account_number") or v_ba.get("bank_account_no") or "" %}
+            {% set p_ifsc = doc.vendor_ifsc or v_supp_bank.get("custom_ifsc") or "" %}
             <tr>
               <td class="lbl" style="border-top:none !important;">Vendor Bank</td>
-              <td style="border-top:none !important;">{{ doc.vendor_bank_name or "—" }}</td>
+              <td style="border-top:none !important;">{{ p_bank or "—" }}</td>
             </tr>
             <tr>
               <td class="lbl" style="border-top:none !important;">A/C No.</td>
-              <td style="border-top:none !important;">{{ doc.vendor_account_number or "—" }}</td>
+              <td style="border-top:none !important;">{{ p_acct or "—" }}</td>
             </tr>
             <tr>
               <td class="lbl" style="border-top:none !important;">IFSC Code</td>
-              <td style="border-top:none !important;">{{ doc.vendor_ifsc or "—" }}</td>
+              <td style="border-top:none !important;">{{ p_ifsc or "—" }}</td>
             </tr>
           </tbody>
         </table>

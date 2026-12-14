@@ -1,0 +1,44 @@
+{
+ "app": "sarveksha_erp",
+ "bg_color": "blue",
+ "creation": "2026-12-14 21:10:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon": "box",
+ "icon_type": "Link",
+ "idx": 0,
+ "label": "Asset Management",
+ "link_to": "Asset Management",
+ "link_type": "Workspace Sidebar",
+ "modified": "2026-12-14 21:10:00.000000",
+ "modified_by": "Administrator",
+ "name": "Asset Management",
+ "owner": "Administrator",
+ "parent_icon": "",
+ "restrict_removal": 0,
+ "roles": [
+  {
+   "role": "PO Generator"
+  },
+  {
+   "role": "PO Verifier"
+  },
+  {
+   "role": "PO Approver"
+  },
+  {
+   "role": "Purchase User"
+  },
+  {
+   "role": "Purchase Manager"
+  },
+  {
+   "role": "Vendor & Equipment Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "standard": 1
+}

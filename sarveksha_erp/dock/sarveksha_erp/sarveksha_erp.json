@@ -28,6 +28,14 @@
    "link_to": "Payment Tracking",
    "link_type": "Sidebar",
    "title": "Payment Tracking"
+  },
+  {
+   "added": 0,
+   "hidden": 0,
+   "icon": "package-soft",
+   "link_to": "Asset Management",
+   "link_type": "Sidebar",
+   "title": "Asset Management"
   }
  ],
  "modified": "2026-10-31 23:00:00.000000",

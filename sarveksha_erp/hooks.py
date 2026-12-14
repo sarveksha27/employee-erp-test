@@ -249,7 +249,9 @@ doc_events = {
     },
     "Purchase Receipt": {
         "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
+        "after_insert": "sarveksha_erp.notifications.post_payment_notifications.notify_on_purchase_receipt",
         "before_submit": "sarveksha_erp.payment_tracking.events.purchase_receipt_events.validate_payment_before_submit",
+        "on_submit": "sarveksha_erp.notifications.post_payment_notifications.notify_on_purchase_receipt",
     },
     "Payment Terms Template": {
         "validate": "sarveksha_erp.payment_tracking.payment_terms_validator.validate_payment_terms_template"
@@ -277,6 +279,7 @@ doc_events = {
         ],
         "on_submit": [
             "sarveksha_erp.payment_tracking.milestone_payment_entry.sync_milestone_payment_status",
+            "sarveksha_erp.notifications.post_payment_notifications.notify_procurement_on_payment",
             "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.sync_vendor_purchase_order_payment_status",
             "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_submit",
             "sarveksha_erp.payment_tracking.vendor_fy_payment_history.publish_vendor_history_refresh",

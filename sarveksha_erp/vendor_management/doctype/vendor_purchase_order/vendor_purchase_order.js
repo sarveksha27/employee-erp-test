@@ -362,6 +362,20 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			is_admin;
 
 		// Status Banners for Post-Approval Finance Flow
+		const $form_top_all = $(frm.wrapper).find(".form-layout");
+		$form_top_all.find("#po-type-tag-banner").remove();
+		if (frm.doc.po_type) {
+			const is_int = frm.doc.po_type === "Internal PO";
+			const bg = is_int ? "#eef2ff" : "#f1f5f9";
+			const border = is_int ? "#c7d2fe" : "#cbd5e1";
+			const color = is_int ? "#3730a3" : "#334155";
+			$form_top_all.prepend(`
+				<div id="po-type-tag-banner" style="margin:0 0 8px 0; display:inline-block; padding:4px 12px; background:${bg}; border:1px solid ${border}; border-radius:999px; color:${color}; font-size:12px; font-weight:600;">
+					${frappe.utils.escape_html(frm.doc.po_type)}
+				</div>
+			`);
+		}
+
 		if (is_approved && !frm.doc.__islocal) {
 			const $form_top = $(frm.wrapper).find(".form-layout");
 			$form_top.find("#po-finance-flow-banner").remove();
@@ -740,11 +754,17 @@ frappe.ui.form.on("Vendor Purchase Order", {
 								freeze: true,
 								freeze_message: __("Recording Material Receipt..."),
 							})
-							.then(() => {
+							.then((r) => {
 								d.hide();
 								frm.reload_doc();
+								const count = (r && r.message && r.message.received_assets)
+									? r.message.received_assets.length
+									: 0;
 								frappe.show_alert({
-									message: __("Material Received confirmed and Tax Invoice archived."),
+									message: __(
+										"Material Received confirmed, Tax Invoice archived, and {0} Asset Management record(s) created.",
+										[count],
+									),
 									indicator: "green",
 								});
 							});
@@ -753,6 +773,20 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				d.show();
 			});
 			frm.change_custom_button_type(__("Material Received"), null, "primary");
+		}
+
+		if (
+			is_approved &&
+			frm.doc.docstatus === 1 &&
+			!frm.doc.__islocal &&
+			frm.doc.material_received &&
+			is_procurement_team
+		) {
+			frm.add_custom_button(__("View Received Assets"), function () {
+				frappe.set_route("List", "Received Asset", {
+					vendor_purchase_order: frm.doc.name,
+				});
+			});
 		}
 
 		// PI Generation Button for Approved Purchase Orders
@@ -830,8 +864,12 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				frappe.msgprint(__("Please save the document first to preview the latest changes."));
 				return;
 			}
+			const po_format =
+				frm.doc.po_type === "Internal PO"
+					? "Internal Purchase Order Format"
+					: "Vendor Purchase Order Format";
 			const pdf_url = frappe.urllib.get_full_url(
-				`/api/method/frappe.utils.print_format.download_pdf?doctype=Vendor%20Purchase%20Order&name=${encodeURIComponent(frm.doc.name)}`,
+				`/api/method/frappe.utils.print_format.download_pdf?doctype=Vendor%20Purchase%20Order&name=${encodeURIComponent(frm.doc.name)}&format=${encodeURIComponent(po_format)}`,
 			);
 			window.open(pdf_url, "_blank");
 		};

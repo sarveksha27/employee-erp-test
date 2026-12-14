@@ -1,0 +1,420 @@
+{% set company = frappe.get_doc("Company", doc.company) %}
+{% set vendor = frappe.get_doc("Supplier", doc.vendor) %}
+{% set vendor_address_name = frappe.db.get_value("Dynamic Link", {"link_doctype": "Supplier", "link_name": doc.vendor,
+"parenttype": "Address"}, "parent") %}
+{% set addr = frappe.get_doc("Address", vendor_address_name) if vendor_address_name else None %}
+{% set curr_sym = "Rs." if doc.currency == "INR" else (doc.currency or "") %}
+
+{# ── AUTO-SELECT LETTERHEAD ── #}
+{% if doc.letter_head and frappe.db.exists("Letter Head", doc.letter_head) %}
+{% set lh_doc = frappe.get_doc("Letter Head", doc.letter_head) %}
+{% elif company.default_letter_head and frappe.db.exists("Letter Head", company.default_letter_head) %}
+{% set lh_doc = frappe.get_doc("Letter Head", company.default_letter_head) %}
+{% else %}
+{% set _lh_name = frappe.db.get_value("Letter Head", {"disabled": 0, "is_default": 1}, "name") %}
+{% if _lh_name %}
+{% set lh_doc = frappe.get_doc("Letter Head", _lh_name) %}
+{% else %}
+{% set lh_doc = None %}
+{% endif %}
+{% endif %}
+
+<style>
+  @page {
+    size: A4 portrait;
+    width: 210mm;
+    height: 297mm;
+    margin-top: 48mm !important;
+    margin-bottom: 20mm !important;
+    margin-left: 14mm !important;
+    margin-right: 14mm !important;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  .print-format-gutter,
+  .page-break,
+  .po-print-wrapper {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 9.5px !important;
+    color: #000 !important;
+    line-height: 1.3 !important;
+  }
+
+  .print-format {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    margin-top: 48mm !important;
+    margin-bottom: 20mm !important;
+    margin-left: 14mm !important;
+    margin-right: 14mm !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 9.5px !important;
+    color: #000 !important;
+    line-height: 1.3 !important;
+  }
+
+  .letter-head,
+  .print-heading,
+  .letter-head-footer {
+    display: none !important;
+  }
+
+  .po-print-wrapper {
+    width: 100% !important;
+  }
+
+  table.fixed {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    margin-bottom: 6px;
+    word-wrap: break-word;
+    background: transparent !important;
+    border: 1px solid #000 !important;
+  }
+
+  table.fixed th,
+  table.fixed td {
+    border: 1px solid #000 !important;
+    padding: 4px 6px !important;
+    vertical-align: top !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    font-size: 9px !important;
+    color: #000 !important;
+    background: transparent !important;
+  }
+
+  table.fixed thead th {
+    font-weight: bold !important;
+    text-align: left;
+  }
+
+  table.fixed .right {
+    text-align: right;
+  }
+
+  table.fixed .center {
+    text-align: center;
+  }
+
+  .lbl {
+    font-weight: bold !important;
+    color: #000 !important;
+  }
+
+  .section-head {
+    background: transparent !important;
+    font-weight: bold !important;
+    padding: 4px 6px !important;
+    border: 1px solid #000 !important;
+    border-bottom: none !important;
+    font-size: 9px !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.5px !important;
+    color: #000 !important;
+  }
+
+  .box-black {
+    border: 1px solid #000 !important;
+    padding: 6px 8px;
+    margin-bottom: 6px;
+    font-size: 9.5px;
+    color: #000 !important;
+  }
+
+  tr {
+    page-break-inside: avoid !important;
+  }
+
+  @media screen {
+    .po-screen-watermark {
+      display: block;
+      position: fixed;
+      top: 42%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-35deg);
+      -webkit-transform: translate(-50%, -50%) rotate(-35deg);
+      font-size: 68px;
+      font-weight: 900;
+      color: rgba(220, 38, 38, 0.50);
+      border: 6px dashed rgba(220, 38, 38, 0.50);
+      border-radius: 16px;
+      padding: 16px 40px;
+      letter-spacing: 8px;
+      text-transform: uppercase;
+      pointer-events: none;
+      z-index: 9999;
+      white-space: nowrap;
+    }
+  }
+
+  @media print {
+    .po-screen-watermark {
+      display: none !important;
+    }
+  }
+</style>
+
+<div class="po-print-wrapper">
+  {% set po_state = (doc.workflow_state or "Draft") | trim %}
+  {% if po_state != "Approved" %}
+  {% if po_state == "Draft" %}
+  {% set watermark_text = "DRAFT" %}
+  {% elif po_state == "Generated (Yet to be Verified)" %}
+  {% set watermark_text = "NOT COMPLETED" %}
+  {% elif po_state == "Verified (Yet to be approved)" %}
+  {% set watermark_text = "NOT APPROVED" %}
+  {% elif po_state == "Cancelled" %}
+  {% set watermark_text = "CANCELLED" %}
+  {% else %}
+  {% set watermark_text = "NOT APPROVED" %}
+  {% endif %}
+  <div class="po-screen-watermark">{{ watermark_text }}</div>
+  {% endif %}
+
+  <!-- ── PO TITLE ── -->
+  <p style="text-align:center; font-size:13px; font-weight:bold; text-decoration:underline; margin:0 0 6px 0; letter-spacing:1px;">
+    PURCHASE ORDER</p>
+
+  <!-- ── VENDOR (LEFT) + PO META (RIGHT) — NO QUOTATION NO/DATE ── -->
+  <table class="fixed" style="margin-bottom:6px;">
+    <colgroup>
+      <col style="width:58%">
+      <col style="width:22%">
+      <col style="width:20%">
+    </colgroup>
+    <tbody>
+      <tr>
+        <td rowspan="5" style="vertical-align:top; border-right:1px solid #000 !important;">
+          <span class="lbl">To,</span><br>
+          <span class="lbl">{{ vendor.supplier_name }}</span><br>
+          {% if addr %}
+          {% if addr.address_line1 %}{{ addr.address_line1 }},<br>{% endif %}
+          {% if addr.address_line2 %}{{ addr.address_line2 }},<br>{% endif %}
+          {% if addr.city %}{{ addr.city }}{% if addr.pincode %} – {{ addr.pincode }}{% endif %}.<br>{% endif %}
+          {% if addr.state %}{{ addr.state }},<br>{% endif %}
+          {% if addr.country %}{{ addr.country }}.<br>{% endif %}
+          {% else %}
+          (No address on file)<br>
+          {% endif %}
+          {% if doc.vendor_gstin %}<br><span class="lbl">GSTIN:</span> {{ doc.vendor_gstin }}{% endif %}
+          {% if doc.vendor_pan %}<br><span class="lbl">PAN:</span> {{ doc.vendor_pan }}{% endif %}
+        </td>
+        <td class="lbl">Purchase Order No. :-</td>
+        <td>{{ doc.name }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Date :-</td>
+        <td>{{ frappe.utils.formatdate(doc.po_date, "dd-mm-yyyy") }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">PI No. :-</td>
+        <td>{{ doc.pi_number or "—" }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Currency :-</td>
+        <td>{{ doc.currency or "USD" }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Notify Party :-</td>
+        <td>{{ (doc.notify_party or "Globe Multitrade & Service LLC") | replace("\n", "<br>") }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ── SALUTATION ── -->
+  <p><strong>Dear Sir/Ma'am,</strong></p>
+  <p>We are pleased to release this Purchase Order for the supply of following items. Details and specifications
+    are as per below. Please send your acceptance confirmation via return email for further processing.</p>
+
+  <!-- ── PRE-CONDITIONS ── -->
+  <table class="fixed" style="margin-bottom:6px;">
+    <tbody>
+      <tr>
+        <td>
+          The bill should be raised in the name of <strong>{{ company.company_name }}</strong>.
+          {% set comp_desc = company.registration_details or company.company_description or "" %}
+          {% set raw_address = doc.company_address or comp_desc or "" %}
+          {% set addr_lines = raw_address.split("\n") %}
+          {% set clean_lines = [] %}
+          {% for line in addr_lines %}
+          {% set stripped = line.strip() %}
+          {% if stripped and not stripped.startswith("Tax ID") and not stripped.startswith("GSTIN") and not stripped.startswith("PAN:") and not stripped.startswith("PAN :") %}
+          {% set _ = clean_lines.append(stripped) %}
+          {% endif %}
+          {% endfor %}
+          {% if clean_lines %}
+          <br><span style="font-size:8.5px;">{{ clean_lines | join("<br>") }}</span>
+          {% endif %}
+          {% set tax_val = doc.company_gstin or company.tax_id %}
+          {% set pan_val = doc.company_pan or company.get("custom_pan") or company.get("pan") %}
+          {% if not pan_val and tax_val and tax_val|length == 15 %}
+          {% set pan_val = tax_val[2:12] %}
+          {% endif %}
+          <br><span style="font-size:8.5px;">Tax ID / GSTIN: {{ tax_val or "—" }} | PAN: {{ pan_val or "—" }}</span>
+        </td>
+      </tr>
+      <tr>
+        <td>The bill and delivery challan must clearly mention the Purchase Order number.</td>
+      </tr>
+      <tr>
+        <td>Original signed invoice and relevant documents must be provided at the time of material delivery.</td>
+      </tr>
+      <tr>
+        <td>If nothing contrary is heard within 24 hours from receipt of this PO, it will be understood that the Purchase Order is accepted by you.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ── ITEM TABLE (NO INTERNAL MARGIN) ── -->
+  <table class="fixed" style="margin-bottom:6px;">
+    <colgroup>
+      <col style="width:6%">
+      <col style="width:42%">
+      <col style="width:10%">
+      <col style="width:10%">
+      <col style="width:7%">
+      <col style="width:7%">
+      <col style="width:18%">
+    </colgroup>
+    <thead>
+      <tr>
+        <th class="center">S.No</th>
+        <th>Particulars / Item Description</th>
+        <th class="center">HSN Code</th>
+        <th class="center">Brand / Make</th>
+        <th class="center">UOM</th>
+        <th class="center">Qty</th>
+        <th class="right">Amount ({{ curr_sym }})</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if doc.items and doc.items|length > 0 %}
+      {% for item in doc.items %}
+      <tr>
+        <td class="center">{{ loop.index }}</td>
+        <td>
+          <strong>{{ item.equipment_name or item.equipment or "—" }}</strong><br>
+          {% if item.brand %}Brand: {{ item.brand }} | {% endif %}
+          {% if item.manufacturer %}Mfr: {{ item.manufacturer }}<br>{% endif %}
+          {% if item.specification %}<span style="font-size:8.5px;">{{ item.specification }}</span>{% endif %}
+        </td>
+        <td class="center">{{ item.hsn_code or "—" }}</td>
+        <td class="center">{{ item.brand or "—" }}</td>
+        <td class="center">{{ item.unit or "Nos" }}</td>
+        <td class="center">{{ item.quantity }}</td>
+        <td class="right">{{ curr_sym }} {{ frappe.utils.fmt_money(item.taxable_amount or 0, currency=None) }}</td>
+      </tr>
+      {% endfor %}
+      {% else %}
+      <tr>
+        <td class="center">1</td>
+        <td>
+          <strong>{{ doc.equipment_name or doc.equipment or "—" }}</strong><br>
+          {% if doc.manufacturer %}Mfr: {{ doc.manufacturer }}<br>{% endif %}
+          {% if doc.specification %}<span style="font-size:8.5px;">{{ doc.specification }}</span>{% endif %}
+        </td>
+        <td class="center">{{ doc.hsn_code or "—" }}</td>
+        <td class="center">{{ doc.brand or "—" }}</td>
+        <td class="center">{{ doc.unit or "Nos" }}</td>
+        <td class="center">{{ doc.quantity }}</td>
+        <td class="right">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.grand_total or 0, currency=None) }}</td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td colspan="6" class="right lbl" style="font-size:10px;">TOTAL AMOUNT</td>
+        <td class="right lbl" style="font-size:10px;">{{ curr_sym }} {{ frappe.utils.fmt_money(doc.grand_total or 0, currency=None) }}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- ── REMARKS (INTERNAL PO ONLY) ── -->
+  {% if doc.remarks %}
+  <div class="section-head">REMARKS</div>
+  <div class="box-black" style="white-space:pre-wrap;">{{ doc.remarks | e }}</div>
+  {% endif %}
+
+  <!-- ── SRI BANK DETAILS ── -->
+  {% set sri_ba = frappe.db.get_value("Bank Account", {"company": doc.vendor, "is_default": 1}, ["bank", "bank_account_no", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"company": doc.vendor}, ["bank", "bank_account_no", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor, "is_default": 1}, ["bank", "bank_account_no", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor}, ["bank", "bank_account_no", "iban"], as_dict=True) or {} %}
+  {% set sri_supp = frappe.db.get_value("Supplier", doc.vendor, ["custom_bank_name", "custom_account_number", "custom_ifsc", "custom_swift_code", "custom_iban"], as_dict=True) or {} %}
+  {% set sri_bank = doc.vendor_bank_name or sri_supp.get("custom_bank_name") or sri_ba.get("bank") or "" %}
+  {% set sri_acct = doc.vendor_account_number or doc.get("vendor_bank_account") or sri_supp.get("custom_account_number") or sri_ba.get("bank_account_no") or "" %}
+  {% set sri_ifsc = doc.vendor_ifsc or sri_supp.get("custom_ifsc") or "" %}
+  {% set sri_swift = doc.get("vendor_swift_code") or sri_supp.get("custom_swift_code") or "" %}
+  {% set sri_iban = doc.get("vendor_iban") or sri_supp.get("custom_iban") or sri_ba.get("iban") or "" %}
+  <div class="section-head">SRI BANK DETAILS</div>
+  <table class="fixed" style="margin-bottom:8px;">
+    <colgroup>
+      <col style="width:25%">
+      <col style="width:75%">
+    </colgroup>
+    <tbody>
+      <tr>
+        <td class="lbl">Bank Name</td>
+        <td>{{ sri_bank or "—" }}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Account No.</td>
+        <td>{{ sri_acct or "—" }}</td>
+      </tr>
+      {% if sri_ifsc %}
+      <tr>
+        <td class="lbl">IFSC Code</td>
+        <td>{{ sri_ifsc }}</td>
+      </tr>
+      {% endif %}
+      {% if sri_swift %}
+      <tr>
+        <td class="lbl">SWIFT Code</td>
+        <td>{{ sri_swift }}</td>
+      </tr>
+      {% endif %}
+      {% if sri_iban %}
+      <tr>
+        <td class="lbl">IBAN</td>
+        <td>{{ sri_iban }}</td>
+      </tr>
+      {% endif %}
+    </tbody>
+  </table>
+
+  <!-- ── SIGNATURES ── -->
+  <table width="100%" cellspacing="0" cellpadding="0"
+    style="border-collapse:collapse; margin-top:18px; margin-bottom:8px; table-layout:fixed; background:transparent !important;">
+    <colgroup>
+      <col style="width:33%">
+      <col style="width:34%">
+      <col style="width:33%">
+    </colgroup>
+    <tr>
+      <td style="text-align:center; border-top:1px solid #000 !important; padding-top:4px; border-left:none !important; border-right:none !important; border-bottom:none !important;">
+        <strong>Prepared By</strong><br>
+        <span style="font-size:9px;">{{ doc.prepared_by or "Administrator" }}</span>
+      </td>
+      <td style="text-align:center; border-top:1px solid #000 !important; padding-top:4px; border-left:none !important; border-right:none !important; border-bottom:none !important;">
+        <strong>Verified By</strong><br>
+        <span style="font-size:9px;">{{ doc.verified_by or "Administrator" }}</span>
+      </td>
+      <td style="text-align:center; border-top:1px solid #000 !important; padding-top:4px; border-left:none !important; border-right:none !important; border-bottom:none !important;">
+        <strong>Authorized Signatory</strong><br>
+        <span style="font-size:9px;">For {{ company.company_name }}</span>
+      </td>
+    </tr>
+  </table>
+</div>

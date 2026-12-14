@@ -1552,6 +1552,10 @@ def mark_material_received(po_name, tax_invoice_file, tax_invoice_no, tax_invoic
     file_doc.save(ignore_permissions=True)
 
     now_dt = frappe.utils.now_datetime()
+    clean_tax_no = tax_invoice_no.strip()
+    clean_tax_date = getdate(tax_invoice_date)
+    clean_remarks = (remarks or "").strip()
+
     frappe.db.set_value(
         po.doctype,
         po.name,
@@ -1560,18 +1564,28 @@ def mark_material_received(po_name, tax_invoice_file, tax_invoice_no, tax_invoic
             "material_received_by": frappe.session.user,
             "material_received_on": now_dt,
             "tax_invoice_doc": tax_invoice_file,
-            "tax_invoice_no": tax_invoice_no.strip(),
-            "tax_invoice_date": getdate(tax_invoice_date),
-            "material_received_remarks": (remarks or "").strip(),
+            "tax_invoice_no": clean_tax_no,
+            "tax_invoice_date": clean_tax_date,
+            "material_received_remarks": clean_remarks,
         },
         update_modified=True,
     )
 
-    msg = _("Material Received confirmed by {0}. Vendor Tax Invoice {1} (dated {2}) uploaded.").format(
-        frappe.session.user, tax_invoice_no.strip(), tax_invoice_date
+    created_assets = _create_received_assets_for_po(
+        po=po,
+        received_on=now_dt,
+        received_by=frappe.session.user,
+        tax_invoice_no=clean_tax_no,
+        tax_invoice_date=clean_tax_date,
+        tax_invoice_doc=tax_invoice_file,
+        remarks=clean_remarks,
     )
-    if remarks and remarks.strip():
-        msg += f" — {remarks.strip()}"
+
+    msg = _("Material Received confirmed by {0}. Vendor Tax Invoice {1} (dated {2}) uploaded. {3} asset record(s) created.").format(
+        frappe.session.user, clean_tax_no, tax_invoice_date, len(created_assets)
+    )
+    if clean_remarks:
+        msg += f" — {clean_remarks}"
     po.add_comment("Comment", msg)
 
     # Notify Finance Team that material & Tax Invoice have been received
@@ -1585,7 +1599,7 @@ def mark_material_received(po_name, tax_invoice_file, tax_invoice_no, tax_invoic
         if f_user and frappe.db.exists("User", f_user):
             try:
                 notif = frappe.new_doc("Notification Log")
-                notif.subject = f"Material Received for PO {po_ref} (Tax Invoice: {tax_invoice_no.strip()})"
+                notif.subject = f"Material Received for PO {po_ref} (Tax Invoice: {clean_tax_no})"
                 notif.for_user = f_user
                 notif.type = "Alert"
                 notif.document_type = "Vendor Purchase Order"
@@ -1596,7 +1610,67 @@ def mark_material_received(po_name, tax_invoice_file, tax_invoice_no, tax_invoic
                 pass
 
     po.notify_update()
-    return {"name": po.name, "material_received": 1}
+    return {"name": po.name, "material_received": 1, "received_assets": created_assets}
+
+
+def _create_received_assets_for_po(
+    po,
+    received_on,
+    received_by,
+    tax_invoice_no,
+    tax_invoice_date,
+    tax_invoice_doc,
+    remarks="",
+):
+    """Create Received Asset records in Asset Management for each equipment item on the PO."""
+    if not frappe.db.table_exists("Received Asset"):
+        return []
+
+    created = []
+    for item in po.get("items") or []:
+        if not item.get("equipment"):
+            continue
+
+        equip_meta = frappe.db.get_value(
+            "Equipment",
+            item.equipment,
+            ["category", "model", "warranty_months"],
+            as_dict=True,
+        ) or {}
+
+        asset_doc = frappe.new_doc("Received Asset")
+        asset_doc.company = po.company
+        asset_doc.vendor = po.vendor
+        asset_doc.vendor_purchase_order = po.name
+        asset_doc.po_date = po.po_date
+        asset_doc.po_type = po.po_type
+        asset_doc.asset_status = "Received"
+        asset_doc.received_on = received_on
+        asset_doc.received_by = received_by
+        asset_doc.delivery_location = po.get("delivery_location")
+        asset_doc.warehouse = po.get("warehouse")
+        asset_doc.tax_invoice_no = tax_invoice_no
+        asset_doc.tax_invoice_date = tax_invoice_date
+        asset_doc.tax_invoice_doc = tax_invoice_doc
+        asset_doc.equipment = item.equipment
+        asset_doc.equipment_name = item.equipment_name or item.equipment
+        asset_doc.category = equip_meta.get("category")
+        asset_doc.hsn_code = item.get("hsn_code")
+        asset_doc.brand = item.get("brand")
+        asset_doc.manufacturer = item.get("manufacturer")
+        asset_doc.model = equip_meta.get("model")
+        asset_doc.unit = item.get("unit") or "Nos"
+        asset_doc.quantity = flt(item.get("quantity") or 1)
+        asset_doc.currency = po.currency
+        asset_doc.rate = flt(item.get("rate") or 0)
+        asset_doc.tax_amount = flt(item.get("tax_amount") or 0)
+        asset_doc.total_amount = flt(item.get("total_amount") or 0)
+        asset_doc.warranty_months = equip_meta.get("warranty_months") or 0
+        asset_doc.remarks = remarks
+        asset_doc.insert(ignore_permissions=True)
+        created.append(asset_doc.name)
+
+    return created
 
 
 @frappe.whitelist()

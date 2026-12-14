@@ -98,6 +98,13 @@ def download_pdf(
 	doc = doc or frappe.get_doc(doctype, name)
 	validate_print_permission(doc)
 
+	if doctype == "Vendor Purchase Order" and not format:
+		format = (
+			"Internal Purchase Order Format"
+			if getattr(doc, "po_type", None) == "Internal PO"
+			else "Vendor Purchase Order Format"
+		)
+
 	with print_language(language):
 		html = frappe.get_print(
 			doctype,

@@ -1,0 +1,115 @@
+{
+ "app": "sarveksha_erp",
+ "charts": [],
+ "content": "[{\"id\":\"h1_shortcuts\",\"type\":\"header\",\"data\":{\"text\":\"<span class=\\\"h4\\\"><b>Asset Management</b></span>\",\"col\":12}},{\"id\":\"sc_received_asset\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Received Asset\",\"col\":4}},{\"id\":\"sc_equipment\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Equipment\",\"col\":4}},{\"id\":\"sc_vendor_po\",\"type\":\"shortcut\",\"data\":{\"shortcut_name\":\"Vendor Purchase Order\",\"col\":4}}]",
+ "creation": "2026-12-14 21:10:00.000000",
+ "custom_blocks": [],
+ "docstatus": 0,
+ "doctype": "Workspace",
+ "hide_custom": 0,
+ "icon": "box",
+ "idx": 0,
+ "indicator_color": "blue",
+ "is_hidden": 0,
+ "label": "Asset Management",
+ "link_type": "DocType",
+ "links": [
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Asset Operations",
+   "link_count": 0,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Received Assets",
+   "link_count": 0,
+   "link_to": "Received Asset",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Equipment Master",
+   "link_count": 0,
+   "link_to": "Equipment",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Vendor Purchase Order",
+   "link_count": 0,
+   "link_to": "Vendor Purchase Order",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  }
+ ],
+ "modified": "2026-12-14 21:10:00.000000",
+ "modified_by": "Administrator",
+ "module": "Asset Management",
+ "name": "Asset Management",
+ "number_cards": [],
+ "owner": "Administrator",
+ "parent_page": "",
+ "public": 1,
+ "quick_lists": [],
+ "roles": [
+  {
+   "role": "PO Generator"
+  },
+  {
+   "role": "PO Verifier"
+  },
+  {
+   "role": "PO Approver"
+  },
+  {
+   "role": "Purchase User"
+  },
+  {
+   "role": "Purchase Manager"
+  },
+  {
+   "role": "Vendor & Equipment Manager"
+  },
+  {
+   "role": "System Manager"
+  }
+ ],
+ "sequence_id": 4.0,
+ "shortcuts": [
+  {
+   "color": "Blue",
+   "doc_view": "List",
+   "label": "Received Asset",
+   "link_to": "Received Asset",
+   "type": "DocType"
+  },
+  {
+   "color": "Grey",
+   "doc_view": "List",
+   "label": "Equipment",
+   "link_to": "Equipment",
+   "type": "DocType"
+  },
+  {
+   "color": "Green",
+   "doc_view": "List",
+   "label": "Vendor Purchase Order",
+   "link_to": "Vendor Purchase Order",
+   "type": "DocType"
+  }
+ ],
+ "title": "Asset Management",
+ "type": "Workspace"
+}

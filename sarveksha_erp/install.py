@@ -33,6 +33,10 @@ def sync_workspace_sidebars():
             frappe.get_app_path("sarveksha_erp", "vendor_management", "workspace_sidebar", "vendor_management", "vendor_management.json"),
             frappe.get_app_path("sarveksha_erp", "equipment_management", "workspace_sidebar", "equipment_management", "equipment_management.json"),
             frappe.get_app_path("sarveksha_erp", "payment_tracking", "workspace_sidebar", "payment_tracking", "payment_tracking.json"),
+            frappe.get_app_path("sarveksha_erp", "asset_management", "workspace_sidebar", "asset_management", "asset_management.json"),
+            frappe.get_app_path("sarveksha_erp", "vendor_management", "sidebar", "vendor_management", "vendor_management.json"),
+            frappe.get_app_path("sarveksha_erp", "asset_management", "sidebar", "asset_management", "asset_management.json"),
+            frappe.get_app_path("sarveksha_erp", "dock", "sarveksha_erp", "sarveksha_erp.json"),
         ]
         for p in sidebar_paths:
             if os.path.exists(p):
