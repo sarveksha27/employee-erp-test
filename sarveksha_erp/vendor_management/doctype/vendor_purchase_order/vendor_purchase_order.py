@@ -1396,6 +1396,8 @@ def clerk_verify_taxes_and_forward(po_name, remarks=None):
     if remarks and remarks.strip():
         msg += f" — {remarks.strip()}"
     po.add_comment("Comment", msg)
+    from sarveksha_erp.notifications.payment_workflow_notifications import notify_taxes_verified
+    notify_taxes_verified(po, remarks=remarks)
     po.notify_update()
     return {"name": po.name, "payment_workflow_status": "Forwarded to Accounts Manager"}
 
@@ -1417,6 +1419,8 @@ def clerk_send_back_po(po_name, reason):
         update_modified=True,
     )
     po.add_comment("Comment", _("Returned by Accounts Clerk: {0}").format(reason.strip()))
+    from sarveksha_erp.notifications.payment_workflow_notifications import notify_finance_send_back
+    notify_finance_send_back(po, target="procurement", reason=reason.strip())
     po.notify_update()
     return {"name": po.name, "payment_workflow_status": "Returned by Accounts Clerk"}
 
@@ -1436,6 +1440,8 @@ def reforward_po_to_clerk(po_name):
         update_modified=True,
     )
     po.add_comment("Comment", _("Re-forwarded to Accounts Clerk for tax verification."))
+    from sarveksha_erp.notifications.payment_workflow_notifications import notify_po_ready_for_finance
+    notify_po_ready_for_finance(po, reforwarded=True)
     po.notify_update()
     return {"name": po.name, "payment_workflow_status": "Pending Tax Verification"}
 
@@ -1485,6 +1491,8 @@ def manager_send_payment_details_to_clerk(po_name, payment_date, mode_of_payment
             payment_date,
         ),
     )
+    from sarveksha_erp.notifications.payment_workflow_notifications import notify_manager_payment_details
+    notify_manager_payment_details(po, details)
     po.notify_update()
     return {"name": po.name, "payment_workflow_status": "Payment Details Sent to Clerk", "details": details}
 
@@ -1506,6 +1514,8 @@ def manager_send_back_to_clerk(po_name, reason):
         update_modified=True,
     )
     po.add_comment("Comment", _("Sent back to Accounts Clerk by Accounts Manager: {0}").format(reason.strip()))
+    from sarveksha_erp.notifications.payment_workflow_notifications import notify_finance_send_back
+    notify_finance_send_back(po, target="clerk", reason=reason.strip())
     po.notify_update()
     return {"name": po.name, "payment_workflow_status": "Pending Tax Verification"}
 
@@ -1588,26 +1598,14 @@ def mark_material_received(po_name, tax_invoice_file, tax_invoice_no, tax_invoic
         msg += f" — {clean_remarks}"
     po.add_comment("Comment", msg)
 
-    # Notify Finance Team that material & Tax Invoice have been received
-    finance_users = frappe.get_all(
-        "Has Role",
-        filters={"role": ["in", ["Accounts Clerk", "Accounts Manager"]], "parenttype": "User"},
-        pluck="parent",
+    from sarveksha_erp.notifications.post_payment_notifications import notify_material_received
+    notify_material_received(
+        po=po,
+        tax_invoice_no=clean_tax_no,
+        tax_invoice_date=clean_tax_date,
+        remarks=clean_remarks,
+        created_assets=created_assets,
     )
-    po_ref = po.ref_number or po.name
-    for f_user in set(finance_users or []):
-        if f_user and frappe.db.exists("User", f_user):
-            try:
-                notif = frappe.new_doc("Notification Log")
-                notif.subject = f"Material Received for PO {po_ref} (Tax Invoice: {clean_tax_no})"
-                notif.for_user = f_user
-                notif.type = "Alert"
-                notif.document_type = "Vendor Purchase Order"
-                notif.document_name = po.name
-                notif.email_content = msg
-                notif.insert(ignore_permissions=True)
-            except Exception:
-                pass
 
     po.notify_update()
     return {"name": po.name, "material_received": 1, "received_assets": created_assets}

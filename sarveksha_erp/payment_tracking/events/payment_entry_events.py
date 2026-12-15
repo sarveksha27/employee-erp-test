@@ -125,10 +125,10 @@ def get_linked_vendor_purchase_orders(doc) -> set:
         if p:
             po_names.add(p)
 
-    # From remarks or custom_remarks referencing PO
-    remarks_text = f"{doc.get('remarks') or ''} {doc.get('custom_remarks') or ''}"
-    for match in re.findall(r"SRIPO-\d+|SRIPOREF-\d+", remarks_text):
-        if match.startswith("SRIPOREF"):
+    # From remarks, custom_remarks, or reference_no referencing PO (any company prefix: SRIPO-*, OHSLPO-*, *POREF-*)
+    remarks_text = f"{doc.get('remarks') or ''} {doc.get('custom_remarks') or ''} {doc.get('reference_no') or ''}"
+    for match in re.findall(r"\b[A-Z0-9]+(?:R?POREF|R?PO)-\d+(?:-\d+)?\b", remarks_text):
+        if "POREF-" in match:
             actual_po = frappe.db.get_value("Vendor Purchase Order", {"ref_number": match}, "name")
             if actual_po:
                 po_names.add(actual_po)
@@ -438,7 +438,8 @@ def dispatch_procurement_notification(po, doc, currency: str, formatted_amount: 
     except Exception:
         pass
 
-    # 2. Real-time Desk Alert & Notification Log (Bell icon) for Procurement Team
+    # 2. Real-time Desk Toast for Procurement Team (Bell Notification Log & optional Email
+    #    are handled centrally via sarveksha_erp.notifications.post_payment_notifications)
     for p_user in procurement_users:
         if not p_user or not frappe.db.exists("User", p_user):
             continue
@@ -452,21 +453,6 @@ def dispatch_procurement_notification(po, doc, currency: str, formatted_amount: 
             )
         except Exception:
             pass
-
-        try:
-            notification = frappe.new_doc("Notification Log")
-            notification.subject = f"Payment Recorded for PO {po_identifier} ({currency} {formatted_amount}) — Follow Up"
-            notification.for_user = p_user
-            notification.type = "Alert"
-            notification.document_type = "Vendor Purchase Order"
-            notification.document_name = po.name
-            notification.email_content = followup_msg
-            notification.insert(ignore_permissions=True)
-        except Exception as e:
-            frappe.log_error(
-                title=f"Failed to create Notification Log for {p_user}",
-                message=str(e),
-            )
 
     # 3. Email Confirmation with PDF attachment
     creator_email = frappe.db.get_value("User", creator_user, "email") or (

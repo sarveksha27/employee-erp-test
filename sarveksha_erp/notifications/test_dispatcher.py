@@ -18,6 +18,7 @@ def _ensure_frappe_stub():
 
 	frappe_mod = types.ModuleType("frappe")
 	frappe_mod._ = lambda s: s
+	frappe_mod.whitelist = lambda *a, **kw: (lambda f: f)
 	frappe_mod.session = types.SimpleNamespace(user="po_generator@sarveksha.com")
 	frappe_mod.db = MagicMock()
 	frappe_mod.new_doc = MagicMock()
@@ -28,12 +29,18 @@ def _ensure_frappe_stub():
 
 	utils_mod = types.ModuleType("frappe.utils")
 	utils_mod.cint = lambda val: int(val or 0) if str(val or "").strip() not in ("True", "False") else (1 if val else 0)
+	utils_mod.flt = lambda val, precision=None: round(float(val or 0), precision) if precision is not None else float(val or 0)
+	utils_mod.fmt_money = lambda val, currency="": f"{currency} {float(val or 0):,.2f}".strip()
 	utils_mod.escape_html = lambda val: _html_escape("" if val is None else str(val), quote=True)
 	utils_mod.get_url_to_form = lambda dt, dn: f"https://erp.example.com/app/{dt.lower().replace(' ', '-')}/{dn}"
+
+	pdf_mod = types.ModuleType("frappe.utils.pdf")
+	pdf_mod.get_pdf = lambda html: b""
 
 	frappe_mod.utils = utils_mod
 	sys.modules["frappe"] = frappe_mod
 	sys.modules["frappe.utils"] = utils_mod
+	sys.modules["frappe.utils.pdf"] = pdf_mod
 
 
 _ensure_frappe_stub()
