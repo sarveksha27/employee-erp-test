@@ -253,4 +253,24 @@ bench --site development clear-cache
 
 # Run Python unit test suite
 bench --site development run-tests --app sarveksha_erp
+
+# Run notification unit tests (mocked frappe runner)
+./env/bin/python -m unittest sarveksha_erp.notifications.test_dispatcher sarveksha_erp.notifications.test_workflow_notifications
 ```
+
+---
+
+## 10. Asset Management & Centralized Notifications (`638504c` – `d9eda6d`)
+
+### 10.1. `Asset Management` Module (`Received Asset`)
+- Implemented as a separate module in `sarveksha_erp/asset_management/` with its own Workspace, Sidebar, Dock entry (`dock/sarveksha_erp/sarveksha_erp.json`), Desktop Icon, and `boot.py` procurement role gating.
+- Confirming **Material Received** (`mark_material_received` in `vendor_purchase_order.py`) invokes `_create_received_assets_for_po()` to insert one `Received Asset` record per PO equipment line item, storing receiving `company`, supplying `vendor`, `vendor_purchase_order`, `equipment`, costing, tax invoice proof, and auto-calculated `warranty_expiry_date`.
+
+### 10.2. Notification Dispatcher & `manik` Branch Compatibility Notes
+`sarveksha_erp/notifications/` routes Bell (`Notification Log`) and optional HTML email (`frappe.sendmail(..., now=False)`) notifications through `dispatcher.notify_users()` and `get_users_by_role()`.
+
+Key compatibility items identified after merging `upstream/manik` (`d9eda6d`) onto `main` (`638504c`):
+1. **Duplicate Email on `Payment Entry` Submit**: `hooks.py` runs both `post_payment_notifications.notify_procurement_on_payment` and `payment_entry_events.on_payment_submit` (`dispatch_procurement_notification` + `dispatch_finance_audit_notification`). When SMTP is configured, the PO creator receives two emails (only `dispatch_procurement_notification` attaches `Payment_Proof_<PE>.pdf`).
+2. **Missing `"Store User"` Role & `Received Asset` Link**: `post_payment_notifications.py` queries `"Store User"` (not present in `tabRole`) and `"Stock User"` (only `Administrator`), and `notify_material_received` does not link `created_assets` (`Received Asset`) or notify `Vendor & Equipment Manager` / `Purchase Manager`.
+3. **Default Currency Fallback**: `_pe_amount_display` (`payment_workflow_notifications.py`) and `notify_procurement_on_payment` fall back to `"INR"` instead of `"USD"` when account currency fields are unset.
+4. **PO Cancel & Approval Queue**: `hooks.py` does not bind `Vendor Purchase Order` `on_cancel` to `po_workflow_notifications`, and `on_vpo_submit` notifies `Accounts Clerk` immediately upon approval regardless of `payment_workflow_status`.

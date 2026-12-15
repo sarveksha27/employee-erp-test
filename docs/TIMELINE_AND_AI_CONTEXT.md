@@ -118,12 +118,32 @@ This document is specifically crafted for **AI Coding Agents** and **Incoming En
 - **Why**: Eliminates currency/tax mismatches across jurisdictions, prevents orphaned accounting vouchers, and provides formal non-technical SOP documentation.
 
 ### Phase 13: Post-Approval Tax Verification Flow, Odhav Letterhead & Visual Purchase Invoice Hiding
-- **Current Working Tree (Post-`7f47916`)**:
+- **Commit Range**: `7f47916` -> `ade684f`
   - **Odhav Holdings Letterhead**: Rendered `letterhead_odhav_holdings.png` from `datasets-needed/Odhav Holding Letter Head.docx`, registered it in `install.py`, and linked it to Company `Odhav Holdings`.
   - **Post-Approval Tax & Payment Initiation Flow**: Added `clerk_verify_taxes_and_forward`, `clerk_send_back_po`, `reforward_po_to_clerk`, `manager_send_payment_details_to_clerk`, and `manager_send_back_to_clerk` in `vendor_purchase_order.py` + `vendor_purchase_order.js` (with `manager_payment_details` JSON field). Accounts Clerk verifies PO taxes (internal & external, no supplier invoice needed) or sends back with mandatory comments; Accounts Manager records bank payment details and sends them to Clerk; Clerk initiates the pre-filled Payment Entry ticket.
   - **Advance `0%` / `30%` Bug Fix**: Removed the hardcoded `0.3` (`30%`) fallback in `show_payment_entry_generator_dialog()` and hid the `Advance Payment` option when `advance_percentage == 0`.
   - **Purchase Invoice Currency Lock & Visual Hiding**: Locked PO-linked Purchase Invoices to the exact PO currency (`vendor_purchase_order.py`, `purchase_invoice.js`); fixed `recalculate_po_payment_status()` in `payment_entry_events.py` to preserve post-approval states and avoid double-counting; hid Purchase Invoice fields/buttons on the PO form and hid `Purchase Invoice` in `payment_tracking.json` sidebar while preserving all backend code.
+  - **Company-Based Naming & Payment-Gated Receipts**: Added `naming_events.py` (`{ABBR}.PO.-.####` / `{ABBR}-PAY-.YYYY.-.####`) and `purchase_receipt_events.py` (`Before Submit` gate requiring paid invoices + Payment Entry receipt attachment).
 - **Why**: Aligns post-approval accounting handoffs with actual finance operations, removes currency/advance bugs, and simplifies the UI around PO-driven Payment Entries.
+
+### Phase 14: Asset Management Module, Internal PO Print Format & Bank Fallbacks
+- **Commit**: `638504c`
+- **What Was Done**:
+  - Created standalone `Asset Management` module (`modules.txt`, `sarveksha_erp/asset_management/`) with DocType **`Received Asset`** (`tabReceived Asset`), Workspace, Sidebar, Desktop Icon, and Dock rail entry (`dock/sarveksha_erp/sarveksha_erp.json`), visibility-gated to Procurement roles in `boot.py`.
+  - Updated `mark_material_received` (`vendor_purchase_order.py`) and `vendor_purchase_order.js` to create `Received Asset` records per PO line item (capturing receiving `company`, `vendor`, `vendor_purchase_order`, `equipment`, amounts, tax invoice proof, and warranty expiry) and provide a **View Received Assets** button.
+  - Added `Internal Purchase Order Format` and updated both PO print formats to fall back to `Supplier` (`custom_bank_name`, `custom_account_number`, `custom_ifsc`) and `Bank Account` when PO-level bank fields are blank.
+- **Why**: Gives Procurement an Asset Management register populated directly from Material Received confirmation and ensures vendor bank details print reliably even when `permlevel=1` masks them on the PO form for non-finance creators.
+
+### Phase 15: Centralized Notification Dispatcher (`upstream/manik`) & Compatibility Notes
+- **Commit Range**: `49f48b5` -> `d9eda6d`
+- **What Was Done**:
+  - Merged `upstream/manik`: added `sarveksha_erp/notifications/` (`dispatcher.py`, `po_workflow_notifications.py`, `payment_workflow_notifications.py`, updated `post_payment_notifications.py`, and mocked unit tests `test_dispatcher.py`, `test_workflow_notifications.py`).
+  - Wired PO (`on_update`, `on_submit`), Payment Entry (`after_insert`, `on_update`, `on_submit`, `on_cancel`), and Purchase Receipt (`after_insert`, `on_submit`) hooks in `hooks.py`, plus Finance/Material Received hooks in `vendor_purchase_order.py`.
+  - Expanded PO reference regex in `payment_entry_events.py` (`\b[A-Z0-9]+(?:R?POREF|R?PO)-\d+(?:-\d+)?\b`) to recognize company-prefixed PO names (`OHPO-*`, `SSLPO-*`, etc.).
+- **Compatibility Watch-outs**:
+  - `Payment Entry` `on_submit` triggers both `post_payment_notifications.notify_procurement_on_payment` and `payment_entry_events.on_payment_submit`, causing duplicate emails when SMTP is configured (the PDF attachment is only sent by `payment_entry_events.dispatch_procurement_notification`).
+  - `post_payment_notifications.py` queries non-existent role `"Store User"` and `"Stock User"` (only on `Administrator`), and does not link `created_assets` (`Received Asset`) in `notify_material_received`.
+  - `_pe_amount_display` / `notify_procurement_on_payment` default missing currency to `"INR"` instead of `"USD"`, and `Vendor Purchase Order` has no `on_cancel` notification hook.
 
 ---
 
@@ -184,14 +204,27 @@ sarveksha_erp/
 │   ├── Final PO SVB - SRI Tools and Consumables.pdf
 │   └── ODHAV TO SRI AUGUR FINAL PO No 006 Dt. 12.06.2026.pdf
 └── sarveksha_erp/
+    ├── asset_management/                        # Standalone Asset Management module
+    │   ├── doctype/received_asset/              # Received Asset DocType, JS & Python
+    │   ├── sidebar/ & workspace_sidebar/        # Asset Management navigation
+    │   └── workspace/asset_management/          # Asset Management workspace
+    ├── notifications/                           # Centralized Bell & Email notification dispatcher
+    │   ├── dispatcher.py                        # Core notify_users() & get_users_by_role()
+    │   ├── po_workflow_notifications.py         # PO draft/verify/approve/send-back alerts
+    │   ├── payment_workflow_notifications.py    # Finance queue & Payment Entry lifecycle alerts
+    │   ├── post_payment_notifications.py        # Post-payment, Material Received & PR alerts
+    │   ├── test_dispatcher.py                   # Unit tests for dispatcher (mocked frappe)
+    │   └── test_workflow_notifications.py       # Unit tests for workflow notifications
+    ├── payment_tracking/                        # Payment generator, dashboards & schedules
     └── vendor_management/
         ├── doctype/
-        │   ├── vendor_purchase_order/       # Core PO controller, JS, JSON & pdf_handler.py
-        │   ├── vendor_purchase_order_item/  # Equipment child table
+        │   ├── vendor_purchase_order/           # Core PO controller, JS, JSON & pdf_handler.py
+        │   ├── vendor_purchase_order_item/      # Equipment child table
         │   ├── vendor_purchase_order_quotation/ # Quotation governance child table
-        │   ├── proforma_invoice/            # PI controller, JS & schema
-        │   └── proforma_invoice_item/       # PI items child table
+        │   ├── proforma_invoice/                # PI controller, JS & schema
+        │   └── proforma_invoice_item/           # PI items child table
         └── print_format/
-            ├── vendor_purchase_order_format/# Formal PO Print HTML
-            └── proforma_invoice_format/     # Export PI Print HTML
+            ├── vendor_purchase_order_format/    # Formal External PO Print HTML
+            ├── internal_purchase_order_format/  # Formal Internal PO Print HTML
+            └── proforma_invoice_format/         # Export PI Print HTML
 ```

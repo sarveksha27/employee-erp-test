@@ -32,7 +32,7 @@ This document lists every committed and uncommitted change in `sarveksha_erp` af
 - **List-View Create Buttons Hidden:** Disabled manual `+ Add Payment Entry` and `+ Add Purchase Invoice` buttons in `payment_entry_list.js` and `purchase_invoice_list.js` so vouchers originate strictly from Approved POs.
 - **Formal Non-Technical Documentation:** Added `docs/Sarveksha_ERP_Formal_Documentation.tex` and compiled 23-page `docs/Sarveksha_ERP_Formal_Documentation.pdf` with non-technical formal English and clean rectangular/diamond flowcharts.
 
-### E. Current Working-Tree Changes (Post-`7f47916`, Pending Commit)
+### E. Post-Approval Tax Verification Flow, Odhav Letterhead & Visual Purchase Invoice Hiding (Commits `8a8cec8` – `ade684f`)
 1. **Odhav Holdings Letterhead (`install.py`, `public/files/letterhead_odhav_holdings.png`):**
    - Rendered official letterhead from `datasets-needed/Odhav Holding Letter Head.docx` and linked it as `default_letter_head` on Company `Odhav Holdings`.
 2. **Post-Approval Accounts Clerk Tax Verification & Accounts Manager Payment Flow (`vendor_purchase_order.py`, `vendor_purchase_order.js`, `vendor_purchase_order.json`):**
@@ -44,8 +44,26 @@ This document lists every committed and uncommitted change in `sarveksha_erp` af
 4. **Purchase Invoice Currency Lock & PO–Payment Entry Sync (`vendor_purchase_order.py`, `purchase_invoice.js`, `payment_entry_events.py`):**
    - Enforced that PO-linked Purchase Invoices strictly lock and inherit the exact PO currency and price list currency without currency conflicts.
    - Fixed `recalculate_po_payment_status` to preserve post-approval `payment_workflow_status` states, prevent double-counting of directly linked Payment Entries, and keep `payment_tracking_status` strictly valid (`Pending` / `Partially Paid` / `Paid`).
-5. **Purchase Invoice Visually Hidden (Code Preserved) (`vendor_purchase_order.js`, `payment_tracking.json`):**
-   - Hidden `Create Bill` / `View Bill` buttons and Purchase Invoice fields on the PO form, and set `"hidden": 1` on `Purchase Invoice` in the Payment Tracking sidebar.
+5. **Purchase Invoice Visually Hidden & Payment-Gated Receipts (`vendor_purchase_order.js`, `payment_tracking.json`, `purchase_receipt_events.py`):**
+   - Hidden `Create Bill` / `View Bill` buttons and Purchase Invoice fields on the PO form, and set `"hidden": 1` on `Purchase Invoice` in the Payment Tracking sidebar while preserving all backend code.
+   - Gated `Purchase Receipt` `before_submit` behind paid linked invoices and an attached Payment Entry receipt (`purchase_receipt_events.py`).
+
+### F. Asset Management Module, Internal PO Print Format & Bank Fallbacks (Commit `638504c`)
+- **Separate `Asset Management` Module (`asset_management/`):** Registered `Asset Management` in `modules.txt` and created the **`Received Asset`** DocType (`tabReceived Asset`), workspace, sidebar, and dock/desktop icon (`boot.py`, `install.py`, `dock/sarveksha_erp/sarveksha_erp.json`).
+- **Material Received → `Received Asset` Integration (`vendor_purchase_order.py`, `vendor_purchase_order.js`):** Confirming **Material Received** on an approved & paid PO now creates `Received Asset` rows per equipment line item (storing receiving `company`, `vendor`, `vendor_purchase_order`, `equipment`, quantities, totals, tax invoice proof, and warranty expiry) and exposes a **View Received Assets** button.
+- **Internal PO Print Format & Bank Detail Fallbacks (`internal_purchase_order_format`, `vendor_purchase_order_format`, `pdf_handler.py`):** Added dedicated `Internal Purchase Order Format` and updated both PO print formats to fall back to `Supplier` (`custom_bank_name`, `custom_account_number`, `custom_ifsc`) and `Bank Account` when PO-level bank fields are empty.
+
+### G. Unified Notification Dispatcher & Workflow Notifications (`upstream/manik`: `49f48b5` – `d9eda6d`)
+- **Core Dispatcher (`notifications/dispatcher.py`):** Unified dual-channel delivery with compulsory Bell alerts (`Notification Log`) and optional queue-safe HTML emails (`frappe.sendmail(..., now=False)`) guarded by `has_outgoing_email_account()`, plus company-aware `get_users_by_role()`.
+- **PO & Finance Workflow Notifications (`po_workflow_notifications.py`, `payment_workflow_notifications.py`, `post_payment_notifications.py`, `hooks.py`):** Hooked `Vendor Purchase Order` (`on_update`, `on_submit`), `Payment Entry` (`after_insert`, `on_update`, `on_submit`, `on_cancel`), `Purchase Receipt` (`after_insert`, `on_submit`), and Finance/Material Received actions in `vendor_purchase_order.py` to dispatch role-targeted notifications.
+- **Multi-Company PO Regex Fix (`payment_entry_events.py`):** Expanded PO extraction regex to match any company prefix (`[A-Z0-9]+(?:R?POREF|R?PO)-\d+(?:-\d+)?`) and removed duplicate `Notification Log` creation from `dispatch_procurement_notification`.
+
+### H. Known Compatibility Issues Between `main` and `upstream/manik`
+1. **Duplicate Email Delivery on `Payment Entry` `on_submit`:** `hooks.py` invokes both `post_payment_notifications.notify_procurement_on_payment` (via `dispatcher.notify_users`, without PDF attachment) and `payment_entry_events.on_payment_submit` (`dispatch_procurement_notification` with `Payment_Proof_<PE>.pdf` attached + `dispatch_finance_audit_notification`). When an outgoing `Email Account` is active, PO creators receive duplicate emails, and `notify_procurement_on_payment` runs *before* `on_payment_submit` attaches the PDF proof.
+2. **Non-Existent `"Store User"` Role & Asset Management Mismatch in `post_payment_notifications.py`:** `notify_material_received` and `notify_on_purchase_receipt` query role `"Store User"` (which does not exist in `tabRole`) and `"Stock User"` (only assigned to `Administrator`). `notify_material_received` also omits links (`secondary_links`) to the newly created `Received Asset` documents (`created_assets`) and does not target `Vendor & Equipment Manager` / `Purchase Manager`, instead directing users to ERPNext `Purchase Receipt`.
+3. **Default Fallback Currency (`"INR"` vs `"USD"`):** `_pe_amount_display` (`payment_workflow_notifications.py`) and `notify_procurement_on_payment` (`post_payment_notifications.py`) fall back to `"INR"` when account currency fields are unset on `Payment Entry`, whereas 8 of 9 Sarveksha companies and all overseas/internal POs use `"USD"`.
+4. **`Vendor Purchase Order` `on_submit` Queue Assumption & Missing `on_cancel` Hook:** `on_vpo_submit` notifies `Accounts Clerk` immediately upon PO approval (`docstatus = 1`) as `"Pending Tax Verification & Payment Prep"`, even when `payment_workflow_status` starts at `"Not Forwarded"`. `hooks.py` also has no `on_cancel` notification hook for `Vendor Purchase Order`.
+5. **Unit Test Location:** `test_dispatcher.py` and `test_workflow_notifications.py` sit under `sarveksha_erp/notifications/` (with mocked `frappe` stubs) rather than `sarveksha_erp/tests/`, and must be run via `python -m unittest sarveksha_erp.notifications.test_dispatcher sarveksha_erp.notifications.test_workflow_notifications`.
 
 ---
 
@@ -53,6 +71,13 @@ This document lists every committed and uncommitted change in `sarveksha_erp` af
 
 | Commit | Summary |
 | :--- | :--- |
+| `d9eda6d` | `feat(notifications): complete Task 10 PO, finance, post-payment & receipt notifications` |
+| `83c0c42` | `feat(notifications): make outgoing email optional while keeping bell alerts compulsory` |
+| `49f48b5` | `feat(notifications): add core notification dispatcher and role-to-user helper (Task 10 M1)` |
+| `638504c` | `feat(asset): add Asset Management module, Material Received asset creation, and PO print bank fallbacks` |
+| `ade684f` | `chore: company-based naming series, internal PO margin/remarks updates, and cleanup` |
+| `85288c6` | `internal po` |
+| `8a8cec8` | `feat(payment): gate Purchase Receipt submission behind paid invoice and receipt attachment` |
 | `7f47916` | `feat(docs,po,ui): add formal ERP documentation, enforce currency/tax rules, and hide manual list-view Add buttons` |
 | `5a45e97` | `Delete docs/Sarveksha_ERP_Operations_Workbook.tex` |
 | `a727b1a` | `Delete docs/Sarveksha_ERP_Operations_Workbook.pdf` |

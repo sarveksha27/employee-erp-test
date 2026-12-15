@@ -18,6 +18,10 @@ graph TD
     LetterHead -.->|Stationery| PI
     Terms["Terms and Conditions"] -.->|Linked| VPOST
     VPO -->|Payments| VP["Vendor Payment (tabVendor Payment)"]
+    VPO -->|Material Received| RA["Received Asset (tabReceived Asset)"]
+    Company -->|Receiving Entity| RA
+    Supplier -->|Supplying Vendor| RA
+    Equipment -.->|Equipment| RA
 ```
 
 ---
@@ -662,6 +666,51 @@ graph TD
 | `buying` | `Check` | No | No | `—` | Buying |
 | `terms` | `Text Editor` | No | No | `—` | Terms and Conditions |
 | `terms_and_conditions_help` | `HTML` | No | No | `<h4>Standard Terms and Conditions Example</h4>,...` | Terms and Conditions Help |
+
+---
+
+## Received Asset
+- **Database Table**: `tabReceived Asset`
+- **DocType Classification**: Transaction / Asset Register DocType
+- **Module**: Asset Management
+- **Description**: Stores equipment received from approved & paid `Vendor Purchase Order`s when **Material Received** is confirmed, linking the receiving `Company`, supplying `Supplier`, PO, Tax Invoice proof, and equipment/lifecycle metadata.
+
+| Column Name (`fieldname`) | SQL / Frappe Type | Req? | Read-Only | Options / Foreign Key | Label / Description |
+|---|---|---|---|---|---|
+| `name` | `VARCHAR(140)` | **Yes** | Yes | `AST-.YYYY.-.#####` | Document Unique Identifier |
+| `naming_series` | `Select` | No | No | `AST-.YYYY.-.#####` | Series (hidden) |
+| `company` | `Link` | **Yes** | No | `Company` | Company (Received By) |
+| `vendor` | `Link` | **Yes** | No | `Supplier` | Vendor (Supplied From) |
+| `vendor_purchase_order` | `Link` | **Yes** | No | `Vendor Purchase Order` | Purchase Order |
+| `po_date` | `Date` | No | Yes | `—` | PO Date |
+| `po_type` | `Data` | No | Yes | `—` | PO Type |
+| `asset_status` | `Select` | No | No | `Received, In Stock, Deployed / In Use, Under Maintenance, Retired` | Asset Status |
+| `received_on` | `Datetime` | No | Yes | `—` | Received On |
+| `received_by` | `Link` | No | Yes | `User` | Received By |
+| `delivery_location` | `Data` | No | No | `—` | Delivery Location |
+| `warehouse` | `Link` | No | No | `Warehouse` | Warehouse |
+| `tax_invoice_no` | `Data` | No | Yes | `—` | Vendor Tax Invoice No |
+| `tax_invoice_date` | `Date` | No | Yes | `—` | Vendor Tax Invoice Date |
+| `tax_invoice_doc` | `Attach` | No | Yes | `—` | Vendor Tax Invoice |
+| `equipment` | `Link` | **Yes** | No | `Equipment` | Equipment |
+| `equipment_name` | `Data` | **Yes** | No | `—` | Equipment Name |
+| `category` | `Data` | No | No | `—` | Category |
+| `hsn_code` | `Data` | No | No | `—` | HSN Code |
+| `brand` | `Data` | No | No | `—` | Brand |
+| `manufacturer` | `Data` | No | No | `—` | Manufacturer |
+| `model` | `Data` | No | No | `—` | Model |
+| `unit` | `Data` | No | No | `—` | Unit |
+| `quantity` | `Float` | **Yes** | No | `—` | Quantity Received |
+| `currency` | `Link` | No | No | `Currency` | Currency |
+| `rate` | `Currency` | No | No | `currency` | Unit Rate |
+| `tax_amount` | `Currency` | No | No | `currency` | Tax Amount |
+| `total_amount` | `Currency` | No | No | `currency` | Total Amount |
+| `serial_number` | `Data` | No | No | `—` | Serial Number / Asset Tag |
+| `warranty_months` | `Int` | No | No | `—` | Warranty (Months) |
+| `warranty_expiry_date` | `Date` | No | No | `—` | Warranty Expiry Date |
+| `purchase_receipt` | `Link` | No | No | `Purchase Receipt` | ERPNext Purchase Receipt |
+| `erpnext_asset` | `Link` | No | No | `Asset` | ERPNext Asset |
+| `remarks` | `Small Text` | No | No | `—` | Delivery / Inspection Remarks |
 
 ---
 

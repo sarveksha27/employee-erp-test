@@ -270,7 +270,7 @@ def sync_sarveksha_companies_registration():
             "country": "Sierra Leone",
             "default_currency": "USD",
             "registration_details": "Odhav Holdings - Sierra Leone. YOE-2025",
-            "default_letter_head": "Sierra Leone (Sarveksha SL Limited)",
+            "default_letter_head": "Odhav Holdings",
         },
     }
 

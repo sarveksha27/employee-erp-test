@@ -10,7 +10,7 @@ While the print format engine supports company letterheads, several corporate en
 
 | Company Name | Jurisdiction | Current Letter Head Status | Required Asset |
 |---|---|---|---|
-| **Odhav Holdings** | Sierra Leone | **MISSING** | High-resolution SVG / PNG header image with registered office in Freetown, Sierra Leone. |
+| **Odhav Holdings** | Sierra Leone | Present (`letterhead_odhav_holdings.png`) | Asset exists on disk and linked in `install.py`. |
 | **Globe Multitrade and Service LLC** | United Arab Emirates | **MISSING** | High-resolution SVG / PNG header image with Dubai / UAE corporate registration details. |
 | **Sarveksha Cameroon PLC** | Cameroon | Present (`letterhead_cameroon_plc.png`) | Asset exists on disk. |
 | **Sarveksha Mining SARL** | Cameroon | Present (`letterhead_cameroon_mining.png`) | Asset exists on disk. |
@@ -43,26 +43,26 @@ While the print format engine supports company letterheads, several corporate en
 - **Required**:
   - Populate comprehensive seaports, dry ports (ICDs), and international air cargo terminals with official UN/LOCODE identifiers.
 
-### 2.3. Overseas Child Company Bank Master Data
-- **Current State**: SRI's domestic and Nostro foreign exchange banking coordinates are hardcoded into `Proforma Invoice`.
+### 2.3. Overseas Child Company & Supplier Bank Master Data
+- **Current State**: SRI's domestic and Nostro foreign exchange banking coordinates are hardcoded into `Proforma Invoice`. In `development.localhost`, all 10 `Supplier` records have empty bank fields (`custom_bank_name`, `custom_account_number`, `custom_ifsc`) and the ERPNext `Bank Account` table has 0 records; additionally, `v1_setup_departments_and_permissions.py` marks bank fields as `permlevel = 1` (restricted to `Accounts Manager` / `System Manager`) and masks them in `get_supplier_payment_details`. PO print formats (`Vendor Purchase Order Format` and `Internal Purchase Order Format`) now fall back to `Supplier` and `Bank Account` records automatically once populated.
 - **Gap**:
-  - Local operational bank accounts for the 8 overseas child companies are not configured in ERPNext `Bank Account`.
+  - Local operational bank accounts for the 8 overseas child companies and vendor bank details on `Supplier` / `Bank Account` records are not yet populated.
 - **Required**:
-  - Configure the receiving commercial bank accounts for each child company in their host countries (e.g., *Sierra Leone Commercial Bank*, *Ecobank Guinea*, *Standard Chartered Cameroon*, *First National Bank Botswana*).
+  - Configure the receiving commercial bank accounts for each child company and populate supplier bank details (`custom_bank_name`, `custom_account_number`, `custom_ifsc`) as `Accounts Manager` / `Administrator`.
 
 ---
 
 ## 3. Communication & Notification Gaps
 
-### 3.1. Outgoing SMTP Email Infrastructure
-- **Current State**: The database only contains legacy test email stubs (`_Test Email Account 1`, `Test`). There is **no active outgoing SMTP server** configured.
-- **Impact**:
-  - Automated transactional notifications cannot be dispatched.
-  - When a PO moves to `Pending Verification`, the Verifier does not receive an alert.
-  - When a PO is `Approved`, the vendor does not receive the automated PO PDF email.
+### 3.1. Outgoing SMTP Email Infrastructure & Notification Compatibility
+- **Current State**: In-app Bell alerts (`Notification Log`) are compulsory across PO, Finance, Payment Entry, Material Received, and Purchase Receipt events via `sarveksha_erp/notifications/dispatcher.py`, while outgoing SMTP email remains optional (`has_outgoing_email_account()`). There is **no active outgoing SMTP server** configured in `development.localhost`.
+- **Compatibility Gaps (Post-`upstream/manik` Merge)**:
+  - **Duplicate Emails When SMTP Enabled**: `Payment Entry` `on_submit` triggers both `post_payment_notifications.notify_procurement_on_payment` and `payment_entry_events.dispatch_procurement_notification`, which would send two emails to the PO creator once SMTP is enabled.
+  - **Missing `"Store User"` Role**: `post_payment_notifications.py` targets `"Store User"` (non-existent in `tabRole`) and `"Stock User"` (only `Administrator`), and does not link `Received Asset` records created by `mark_material_received`.
+  - **Missing PO Cancel Hook & Currency Fallback**: `Vendor Purchase Order` `on_cancel` has no notification hook, and payment notification helpers default missing currency to `"INR"` instead of `"USD"`.
 - **Required**:
   - Configure a production SMTP relay (e.g., Google Workspace SMTP / Amazon SES / SendGrid) with TLS authentication for `erp@sarveksha.com`.
-  - Create standardized Jinja email templates for PO dispatch and workflow state transitions.
+  - Consolidate `Payment Entry` `on_submit` email dispatch and replace `"Store User"` with active procurement/asset roles (`Vendor & Equipment Manager`, `Purchase Manager`, or seed `Store User` if needed).
 
 ---
 
