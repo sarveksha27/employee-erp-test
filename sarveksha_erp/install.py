@@ -283,25 +283,11 @@ def setup_roles_permissions_and_users():
                 u.send_welcome_email = 0
                 u.flags.ignore_permissions = True
                 u.insert()
-            else:
-                frappe.db.set_value("User", email, {
-                    "first_name": uinfo["first_name"],
-                    "last_name": uinfo.get("last_name") or "",
-                    "enabled": 1,
-                    "user_type": "System User",
-                })
-
-            add_roles_direct(email, uinfo["roles"])
-            try:
-                update_password(email, "admin")
-            except Exception:
-                pass
-
-        # Ensure Administrator password
-        try:
-            update_password("Administrator", "admin")
-        except Exception:
-            pass
+                add_roles_direct(email, uinfo["roles"])
+                try:
+                    update_password(email, "admin")
+                except Exception:
+                    pass
     finally:
         frappe.flags.in_install = prev_install
 
@@ -369,14 +355,14 @@ def setup_letterheads():
 
     for lh in letter_heads:
         lh_name = lh["name"]
-        content_html = f'''<div style="text-align: left;">\n<img src="{lh["image"]}" alt="{lh_name}"\nheight="" style="height: px;">\n</div>'''
         if frappe.db.exists("Letter Head", lh_name):
-            doc = frappe.get_doc("Letter Head", lh_name)
-        else:
-            doc = frappe.new_doc("Letter Head")
-            doc.name = lh_name
-            doc.letter_head_name = lh_name
+            # Preserve any customizations made in the live ERP UI.
+            continue
 
+        content_html = f'''<div style="text-align: left;">\n<img src="{lh["image"]}" alt="{lh_name}"\nheight="" style="height: px;">\n</div>'''
+        doc = frappe.new_doc("Letter Head")
+        doc.name = lh_name
+        doc.letter_head_name = lh_name
         doc.source = "Image"
         doc.footer_source = "HTML"
         doc.disabled = 0
@@ -388,7 +374,11 @@ def setup_letterheads():
         doc.flags.ignore_permissions = True
         doc.save()
 
-    if frappe.db.exists("Company", "Odhav Holdings") and frappe.db.exists("Letter Head", "Odhav Holdings"):
+    if (
+        frappe.db.exists("Company", "Odhav Holdings")
+        and frappe.db.exists("Letter Head", "Odhav Holdings")
+        and not frappe.db.get_value("Company", "Odhav Holdings", "default_letter_head")
+    ):
         frappe.db.set_value("Company", "Odhav Holdings", "default_letter_head", "Odhav Holdings")
 
     frappe.db.commit()
@@ -410,15 +400,7 @@ def after_install():
 
 
 def after_migrate():
+    """Keep app-bundled assets and navigation synced without overwriting live site data/settings."""
     copy_letterhead_assets()
-    setup_roles_permissions_and_users()
-    setup_letterheads()
     sync_workspace_sidebars()
     sync_desktop_icons()
-    setup_payment_entry_defaults()
-    from sarveksha_erp.patches.setup_payment_terms import execute as setup_terms
-    setup_terms()
-    from sarveksha_erp.patches.v1_setup_departments_and_permissions import execute as setup_depts
-    setup_depts()
-    from sarveksha_erp.patches.cleanup_test_data import execute as cleanup_tests
-    cleanup_tests()
