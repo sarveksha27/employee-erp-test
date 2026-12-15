@@ -92,6 +92,7 @@ class TestNotifyUsers(unittest.TestCase):
 		fake_frappe = MagicMock()
 		fake_frappe.session = types.SimpleNamespace(user="po_generator@sarveksha.com")
 		fake_frappe.db.get_value.side_effect = self._mock_user_db(enabled_map)
+		fake_frappe.db.exists.return_value = "Default SMTP"
 		fake_frappe.new_doc.side_effect = self.new_doc_side_effect
 		fake_frappe.get_traceback.return_value = "tb"
 
@@ -152,6 +153,7 @@ class TestNotifyUsers(unittest.TestCase):
 			{"Administrator": 1},
 			{"Administrator": "admin@sarveksha.com"},
 		)
+		fake_frappe.db.exists.return_value = "Default SMTP"
 		fake_frappe.new_doc.side_effect = self.new_doc_side_effect
 
 		with (
@@ -188,6 +190,7 @@ class TestNotifyUsers(unittest.TestCase):
 		fake_frappe = MagicMock()
 		fake_frappe.session = types.SimpleNamespace(user="store@sarveksha.com")
 		fake_frappe.db.get_value.side_effect = self._mock_user_db({"store@sarveksha.com": 1})
+		fake_frappe.db.exists.return_value = "Default SMTP"
 		fake_frappe.new_doc.side_effect = self.new_doc_side_effect
 
 		with (
@@ -224,9 +227,10 @@ class TestNotifyUsers(unittest.TestCase):
 		fake_frappe = MagicMock()
 		fake_frappe.session = types.SimpleNamespace(user="actor@sarveksha.com")
 		fake_frappe.db.get_value.side_effect = self._mock_user_db({"target@sarveksha.com": 1})
+		fake_frappe.db.exists.return_value = "Default SMTP"
 		fake_frappe.new_doc.side_effect = self.new_doc_side_effect
 		fake_frappe.get_traceback.return_value = "OutgoingEmailError traceback"
-		fake_frappe.sendmail.side_effect = RuntimeError("No outgoing email account")
+		fake_frappe.sendmail.side_effect = RuntimeError("SMTP connection refused")
 
 		with (
 			patch.object(dispatcher, "frappe", fake_frappe),
@@ -250,6 +254,7 @@ class TestNotifyUsers(unittest.TestCase):
 		fake_frappe = MagicMock()
 		fake_frappe.session = types.SimpleNamespace(user="actor@sarveksha.com")
 		fake_frappe.db.get_value.side_effect = self._mock_user_db({"u1@sarveksha.com": 1, "u2@sarveksha.com": 1})
+		fake_frappe.db.exists.return_value = "Default SMTP"
 		fake_frappe.get_traceback.return_value = "LogError traceback"
 
 		bad_doc = MagicMock()
@@ -274,6 +279,45 @@ class TestNotifyUsers(unittest.TestCase):
 		self.assertTrue(result["email_queued"])
 		fake_frappe.log_error.assert_called_once()
 		self.assertEqual(fake_frappe.log_error.call_args.kwargs["title"], "Notification Log Error")
+
+	def test_email_is_optional_when_no_outgoing_email_account_or_disabled(self):
+		fake_frappe = MagicMock()
+		fake_frappe.session = types.SimpleNamespace(user="actor@sarveksha.com")
+		fake_frappe.db.get_value.side_effect = self._mock_user_db({"target@sarveksha.com": 1})
+		fake_frappe.db.exists.return_value = None
+		fake_frappe.new_doc.side_effect = self.new_doc_side_effect
+
+		with (
+			patch.object(dispatcher, "frappe", fake_frappe),
+			patch.object(dispatcher, "get_url_to_form", return_value="https://erp.sarveksha.com/app/vpo/PO-3"),
+		):
+			no_smtp = dispatcher.notify_users(
+				recipients=["target@sarveksha.com"],
+				subject="PO Ready",
+				task_completed="Generated.",
+				pending_action="Verify.",
+				doctype="Vendor Purchase Order",
+				docname="PO-3",
+			)
+			fake_frappe.db.exists.return_value = "Default SMTP"
+			caller_off = dispatcher.notify_users(
+				recipients=["target@sarveksha.com"],
+				subject="PO Ready",
+				task_completed="Generated.",
+				pending_action="Verify.",
+				doctype="Vendor Purchase Order",
+				docname="PO-3",
+				send_email=False,
+			)
+
+		self.assertEqual(len(no_smtp["notification_logs"]), 1)
+		self.assertFalse(no_smtp["email_queued"])
+		self.assertEqual(no_smtp["email_skipped_reason"], "no_outgoing_email_account")
+		self.assertEqual(len(caller_off["notification_logs"]), 1)
+		self.assertFalse(caller_off["email_queued"])
+		self.assertEqual(caller_off["email_skipped_reason"], "email_disabled_by_caller")
+		fake_frappe.sendmail.assert_not_called()
+		fake_frappe.log_error.assert_not_called()
 
 
 class TestGetUsersByRole(unittest.TestCase):

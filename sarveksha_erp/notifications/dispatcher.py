@@ -254,6 +254,11 @@ def render_notification_html(
 """.strip()
 
 
+def has_outgoing_email_account():
+	"""Return True when a default outgoing Email Account is configured on the site."""
+	return bool(frappe.db.exists("Email Account", {"enable_outgoing": 1, "default_outgoing": 1}))
+
+
 def _resolve_email_addresses(users):
 	"""Resolve valid email addresses for enabled User IDs, preserving order."""
 	emails = []
@@ -282,6 +287,7 @@ def notify_users(
 	include_actor=False,
 	status_label=None,
 	attachments=None,
+	send_email=True,
 ):
 	"""Send in-app Bell alerts (Notification Log) and queue-safe HTML emails with deep links.
 
@@ -298,10 +304,14 @@ def notify_users(
 		include_actor: When False (default), excludes ``frappe.session.user`` from recipients.
 		status_label: Optional override for the status badge label.
 		attachments: Optional list of attachments forwarded to ``frappe.sendmail``.
+		send_email: Optional email delivery toggle (default True). Even when True,
+			email is only queued if an outgoing ``Email Account`` is configured;
+			in-app Bell ``Notification Log`` alerts remain compulsory.
 
 	Returns:
 		dict: Summary with ``notified_users``, ``notification_logs``, ``email_queued``,
-			``email_recipients``, ``primary_url``, and ``secondary_links``.
+			``email_skipped_reason``, ``email_recipients``, ``primary_url``, and
+			``secondary_links``.
 	"""
 	primary_url = get_url_to_form(doctype, docname)
 	resolved_secondary = _resolve_secondary_links(secondary_links)
@@ -312,6 +322,7 @@ def notify_users(
 			"notified_users": [],
 			"notification_logs": [],
 			"email_queued": False,
+			"email_skipped_reason": "no_valid_recipients",
 			"email_recipients": [],
 			"primary_url": primary_url,
 			"secondary_links": resolved_secondary,
@@ -355,7 +366,14 @@ def notify_users(
 
 	email_recipients = _resolve_email_addresses(valid_users)
 	email_queued = False
-	if email_recipients:
+	email_skipped_reason = None
+	if not send_email:
+		email_skipped_reason = "email_disabled_by_caller"
+	elif not email_recipients:
+		email_skipped_reason = "no_email_recipients"
+	elif not has_outgoing_email_account():
+		email_skipped_reason = "no_outgoing_email_account"
+	else:
 		try:
 			sendmail_kwargs = {
 				"recipients": email_recipients,
@@ -370,6 +388,7 @@ def notify_users(
 			frappe.sendmail(**sendmail_kwargs)
 			email_queued = True
 		except Exception:
+			email_skipped_reason = "sendmail_error"
 			frappe.log_error(
 				title="Notification Dispatch Error",
 				message=frappe.get_traceback(),
@@ -381,6 +400,7 @@ def notify_users(
 		"notified_users": valid_users,
 		"notification_logs": notification_logs,
 		"email_queued": email_queued,
+		"email_skipped_reason": email_skipped_reason,
 		"email_recipients": email_recipients,
 		"primary_url": primary_url,
 		"secondary_links": resolved_secondary,
