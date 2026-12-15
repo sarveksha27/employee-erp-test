@@ -245,7 +245,9 @@ override_whitelisted_methods = {
 
 doc_events = {
     "Vendor Purchase Order": {
-        "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series"
+        "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
+        "on_update": "sarveksha_erp.notifications.po_workflow_notifications.on_vpo_update",
+        "on_submit": "sarveksha_erp.notifications.po_workflow_notifications.on_vpo_submit",
     },
     "Purchase Receipt": {
         "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
@@ -270,8 +272,14 @@ doc_events = {
     },
     "Payment Entry": {
         "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
-        "after_insert": "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_change",
-        "on_update": "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_change",
+        "after_insert": [
+            "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_change",
+            "sarveksha_erp.notifications.payment_workflow_notifications.on_payment_entry_after_insert",
+        ],
+        "on_update": [
+            "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_change",
+            "sarveksha_erp.notifications.payment_workflow_notifications.on_payment_entry_update",
+        ],
         "on_trash": "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_trash",
         "before_submit": [
             "sarveksha_erp.payment_tracking.payment_entry_workflow.validate_payment_entry_workflow",
@@ -280,12 +288,14 @@ doc_events = {
         "on_submit": [
             "sarveksha_erp.payment_tracking.milestone_payment_entry.sync_milestone_payment_status",
             "sarveksha_erp.notifications.post_payment_notifications.notify_procurement_on_payment",
+            "sarveksha_erp.notifications.payment_workflow_notifications.on_payment_entry_submit",
             "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.sync_vendor_purchase_order_payment_status",
             "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_submit",
             "sarveksha_erp.payment_tracking.vendor_fy_payment_history.publish_vendor_history_refresh",
         ],
         "on_cancel": [
             "sarveksha_erp.payment_tracking.milestone_payment_entry.sync_milestone_payment_status",
+            "sarveksha_erp.notifications.payment_workflow_notifications.on_payment_entry_cancel",
             "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.sync_vendor_purchase_order_payment_status",
             "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_change",
             "sarveksha_erp.payment_tracking.vendor_fy_payment_history.publish_vendor_history_refresh",
