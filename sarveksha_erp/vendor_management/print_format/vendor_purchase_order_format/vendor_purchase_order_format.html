@@ -252,8 +252,10 @@
           {% else %}
           (No address on file)<br>
           {% endif %}
-          {% if doc.vendor_gstin %}<br><span class="lbl">GSTIN:</span> {{ doc.vendor_gstin }}{% endif %}
-          {% if doc.vendor_pan %}<br><span class="lbl">PAN:</span> {{ doc.vendor_pan }}{% endif %}
+          {% set v_gstin = doc.vendor_gstin or vendor.get("tax_id") or "" %}
+          {% set v_pan = doc.vendor_pan or vendor.get("pan") or "" %}
+          {% if v_gstin %}<br><span class="lbl">GSTIN:</span> {{ v_gstin }}{% endif %}
+          {% if v_pan %}<br><span class="lbl">PAN:</span> {{ v_pan }}{% endif %}
         </td>
         <td class="lbl" style="border-bottom:none !important;">Ref No. :-</td>
         <td style="border-bottom:none !important; border-left:1px solid #000 !important;">{{ doc.name }}</td>

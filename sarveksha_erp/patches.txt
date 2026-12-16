@@ -11,3 +11,4 @@ sarveksha_erp.patches.v1_setup_departments_and_permissions
 sarveksha_erp.patches.setup_payment_terms
 sarveksha_erp.patches.setup_vendor_payment_terms_v2
 sarveksha_erp.patches.cleanup_test_data
+sarveksha_erp.patches.cleanup_redundant_supplier_fields

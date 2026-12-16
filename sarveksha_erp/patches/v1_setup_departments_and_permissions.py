@@ -18,7 +18,6 @@ BANKING_SUPPLIER_FIELDS = (
 )
 PROCUREMENT_ROLES = ("PO Generator", "PO Verifier", "PO Approver")
 SENSITIVE_FIELDS = {
-	"Supplier": BANKING_SUPPLIER_FIELDS,
 	"Bank Account": ("bank_account_no", "iban"),
 	"Vendor Purchase Order": (
 		"vendor_bank_name",
