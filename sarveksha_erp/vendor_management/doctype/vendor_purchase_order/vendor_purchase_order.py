@@ -2037,12 +2037,12 @@ def get_supplier_payment_details(supplier):
     db_vals = frappe.db.get_value(
         "Supplier",
         supplier,
-        ["tax_id", "custom_pan", "custom_bank_name", "custom_account_number", "custom_ifsc", "payment_terms", "country"]
+        ["tax_id", "pan", "custom_bank_name", "custom_account_number", "custom_ifsc", "payment_terms", "country"]
     )
     if not db_vals:
         return {}
 
-    tax_id, custom_pan, custom_bank_name, custom_account_number, custom_ifsc, payment_terms, sup_country = db_vals
+    tax_id, pan, custom_bank_name, custom_account_number, custom_ifsc, payment_terms, sup_country = db_vals
 
     vendor_address_display = ""
     vendor_address_name = frappe.db.get_value(
@@ -2065,7 +2065,8 @@ def get_supplier_payment_details(supplier):
 
     details = {
         "tax_id": tax_id or "",
-        "custom_pan": custom_pan or "",
+        "pan": pan or "",
+        "custom_pan": pan or "",
         "custom_bank_name": custom_bank_name or "",
         "custom_account_number": custom_account_number or "",
         "custom_ifsc": custom_ifsc or "",

@@ -14,11 +14,11 @@
 {% set vendor_phone = "" %}
 
 {% if doc.party_type == "Supplier" and doc.party %}
-  {% set supp = frappe.db.get_value("Supplier", doc.party, ["supplier_name", "tax_id", "custom_pan", "custom_bank_name", "custom_account_number", "custom_ifsc", "custom_swift_code", "email_id", "mobile_no"], as_dict=True) %}
+  {% set supp = frappe.db.get_value("Supplier", doc.party, ["supplier_name", "tax_id", "pan", "custom_bank_name", "custom_account_number", "custom_ifsc", "custom_swift_code", "email_id", "mobile_no"], as_dict=True) %}
   {% if supp %}
     {% set party_name = supp.supplier_name or party_name %}
     {% set vendor_gstin = supp.tax_id or "" %}
-    {% set vendor_pan = supp.custom_pan or "" %}
+    {% set vendor_pan = supp.pan or "" %}
     {% set bank_name = supp.custom_bank_name or "" %}
     {% set raw_account = supp.custom_account_number or "" %}
     {% set ifsc_code = supp.custom_ifsc or supp.custom_swift_code or "" %}
