@@ -350,15 +350,8 @@
   <div class="box-black" style="white-space:pre-wrap;">{{ doc.remarks | e }}</div>
   {% endif %}
 
-  <!-- ── SRI BANK DETAILS ── -->
-  {% set sri_ba = frappe.db.get_value("Bank Account", {"company": doc.vendor, "is_default": 1}, ["bank", "bank_account_no", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"company": doc.vendor}, ["bank", "bank_account_no", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor, "is_default": 1}, ["bank", "bank_account_no", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor}, ["bank", "bank_account_no", "iban"], as_dict=True) or {} %}
-  {% set sri_supp = frappe.db.get_value("Supplier", doc.vendor, ["custom_bank_name", "custom_account_number", "custom_ifsc", "custom_swift_code", "custom_iban"], as_dict=True) or {} %}
-  {% set sri_bank = doc.vendor_bank_name or sri_supp.get("custom_bank_name") or sri_ba.get("bank") or "" %}
-  {% set sri_acct = doc.vendor_account_number or doc.get("vendor_bank_account") or sri_supp.get("custom_account_number") or sri_ba.get("bank_account_no") or "" %}
-  {% set sri_ifsc = doc.vendor_ifsc or sri_supp.get("custom_ifsc") or "" %}
-  {% set sri_swift = doc.get("vendor_swift_code") or sri_supp.get("custom_swift_code") or "" %}
-  {% set sri_iban = doc.get("vendor_iban") or sri_supp.get("custom_iban") or sri_ba.get("iban") or "" %}
-  <div class="section-head">SRI BANK DETAILS</div>
+  <!-- ── SRI BANK DETAIL ── -->
+  <div class="section-head" style="text-transform:none !important;">SRI Bank Detail:</div>
   <table class="fixed" style="margin-bottom:8px;">
     <colgroup>
       <col style="width:25%">
@@ -366,31 +359,29 @@
     </colgroup>
     <tbody>
       <tr>
-        <td class="lbl">Bank Name</td>
-        <td>{{ sri_bank or "—" }}</td>
+        <td class="lbl">Account Name:</td>
+        <td>Sarveksha Realty &amp; Inframine LLP</td>
       </tr>
       <tr>
-        <td class="lbl">Account No.</td>
-        <td>{{ sri_acct or "—" }}</td>
+        <td class="lbl">Account No:</td>
+        <td>409002556124</td>
       </tr>
-      {% if sri_ifsc %}
       <tr>
-        <td class="lbl">IFSC Code</td>
-        <td>{{ sri_ifsc }}</td>
+        <td class="lbl">Bank Name:</td>
+        <td>RBL Bank Ltd.</td>
       </tr>
-      {% endif %}
-      {% if sri_swift %}
       <tr>
-        <td class="lbl">SWIFT Code</td>
-        <td>{{ sri_swift }}</td>
+        <td class="lbl">Bank Swift:</td>
+        <td>RATNINBBXXX</td>
       </tr>
-      {% endif %}
-      {% if sri_iban %}
       <tr>
-        <td class="lbl">IBAN</td>
-        <td>{{ sri_iban }}</td>
+        <td class="lbl">Correspondent Bank / Nostro Bank:</td>
+        <td>Standard Chartered Bank</td>
       </tr>
-      {% endif %}
+      <tr>
+        <td class="lbl">Nostro Swift Code:</td>
+        <td>SCBLUS33XXX</td>
+      </tr>
     </tbody>
   </table>
 
