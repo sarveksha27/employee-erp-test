@@ -226,16 +226,16 @@ after_migrate = "sarveksha_erp.install.after_migrate"
 
 has_permission = {
     "Vendor Purchase Order": "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.has_permission",
-    "Payment Entry": "sarveksha_erp.patches.v1_setup_departments_and_permissions.payment_entry_has_permission",
+    "Payment Entry": "sarveksha_erp.permissions.payment_entry_has_permission",
 }
 
 permission_query_conditions = {
     "Vendor Purchase Order": "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.get_permission_query_conditions",
-    "Payment Entry": "sarveksha_erp.patches.v1_setup_departments_and_permissions.payment_entry_permission_query_conditions",
+    "Payment Entry": "sarveksha_erp.permissions.payment_entry_permission_query_conditions",
 }
 
 override_whitelisted_methods = {
-    "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.get_supplier_payment_details": "sarveksha_erp.patches.v1_setup_departments_and_permissions.get_supplier_payment_details",
+    "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.get_supplier_payment_details": "sarveksha_erp.permissions.get_supplier_payment_details",
     "frappe.utils.print_format.download_pdf": "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.pdf_handler.download_pdf",
 }
 

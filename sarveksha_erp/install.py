@@ -294,12 +294,6 @@ def setup_roles_permissions_and_users():
     frappe.db.commit()
 
 
-def setup_payment_entry_defaults():
-    """Setup company bank accounts, mode of payment accounts, and default print format."""
-    from sarveksha_erp.patches.setup_payment_entry_defaults import execute as setup_defaults
-    setup_defaults()
-
-
 def setup_letterheads():
     """Ensure all corporate Letter Head records are properly configured."""
     letter_heads = [
@@ -390,13 +384,6 @@ def after_install():
     setup_letterheads()
     sync_workspace_sidebars()
     sync_desktop_icons()
-    setup_payment_entry_defaults()
-    from sarveksha_erp.patches.setup_payment_terms import execute as setup_terms
-    setup_terms()
-    from sarveksha_erp.patches.v1_setup_departments_and_permissions import execute as setup_depts
-    setup_depts()
-    from sarveksha_erp.patches.cleanup_test_data import execute as cleanup_tests
-    cleanup_tests()
 
 
 def after_migrate():
