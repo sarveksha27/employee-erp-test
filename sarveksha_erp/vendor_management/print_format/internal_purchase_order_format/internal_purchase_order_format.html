@@ -350,14 +350,15 @@
   <div class="box-black" style="white-space:pre-wrap;">{{ doc.remarks | e }}</div>
   {% endif %}
 
-  <!-- ── SRI BANK DETAILS ── -->
-  {% set sri_company_name = "Sarveksha Realty and Inframine LLP" %}
-  {% set sri_ba = frappe.db.get_value("Bank Account", {"company": sri_company_name, "is_default": 1}, ["bank", "bank_account_no", "branch_code", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"company": sri_company_name}, ["bank", "bank_account_no", "branch_code", "iban"], as_dict=True) or {} %}
-  {% set sri_bank = sri_ba.get("bank") or "" %}
-  {% set sri_acct = sri_ba.get("bank_account_no") or "" %}
-  {% set sri_branch_code = sri_ba.get("branch_code") or "" %}
-  {% set sri_iban = sri_ba.get("iban") or "" %}
-  {% if sri_bank or sri_acct or sri_branch_code or sri_iban %}
+  <!-- ── VENDOR BANK DETAILS ── -->
+  {% set sri_supp = frappe.db.get_value("Supplier", doc.vendor, ["custom_bank_name", "custom_account_number", "custom_ifsc", "custom_swift_code", "custom_iban"], as_dict=True) or {} %}
+  {% set sri_ba = frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor, "is_default": 1}, ["bank", "bank_account_no", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor}, ["bank", "bank_account_no", "iban"], as_dict=True) or {} %}
+  {% set sri_bank = sri_supp.get("custom_bank_name") or sri_ba.get("bank") or doc.vendor_bank_name or "" %}
+  {% set sri_acct = sri_supp.get("custom_account_number") or sri_ba.get("bank_account_no") or doc.vendor_account_number or doc.get("vendor_bank_account") or "" %}
+  {% set sri_ifsc = sri_supp.get("custom_ifsc") or doc.vendor_ifsc or "" %}
+  {% set sri_swift = sri_supp.get("custom_swift_code") or doc.get("vendor_swift_code") or "" %}
+  {% set sri_iban = sri_supp.get("custom_iban") or sri_ba.get("iban") or doc.get("vendor_iban") or "" %}
+  {% if sri_bank or sri_acct or sri_ifsc or sri_swift or sri_iban %}
   <div class="section-head">SRI BANK DETAILS</div>
   <table class="fixed" style="margin-bottom:8px;">
     <colgroup>
@@ -377,10 +378,16 @@
         <td>{{ sri_acct }}</td>
       </tr>
       {% endif %}
-      {% if sri_branch_code %}
+      {% if sri_ifsc %}
       <tr>
-        <td class="lbl">Branch Code</td>
-        <td>{{ sri_branch_code }}</td>
+        <td class="lbl">IFSC Code</td>
+        <td>{{ sri_ifsc }}</td>
+      </tr>
+      {% endif %}
+      {% if sri_swift %}
+      <tr>
+        <td class="lbl">SWIFT Code</td>
+        <td>{{ sri_swift }}</td>
       </tr>
       {% endif %}
       {% if sri_iban %}
