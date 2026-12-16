@@ -33,7 +33,7 @@ class TestInvoiceBankDetails(unittest.TestCase):
         template_path = PRINT_FORMATS / "proforma_invoice_format" / "proforma_invoice_format.html"
         rendered = self.render_block(
             template_path,
-            "<!-- ── BANK & REMITTANCE DETAILS (SRI) ── -->",
+            "<!-- ── SRI BANK DETAIL ── -->",
             "<!-- ── SIGNATURES & CLOSING ── -->",
             SimpleNamespace(
                 beneficiary_name="Incorrect Name",
@@ -47,6 +47,16 @@ class TestInvoiceBankDetails(unittest.TestCase):
 
         for value in REQUIRED_BANK_DETAILS:
             self.assertIn(value, rendered)
+        for label in (
+            "SRI Bank Detail:",
+            "Account Name:",
+            "Account No:",
+            "Bank Name:",
+            "Bank Swift:",
+            "Correspondent Bank / Nostro Bank:",
+            "Nostro Swift Code:",
+        ):
+            self.assertIn(label, rendered)
         for stale_value in ("Incorrect Name", "111111111111", "Incorrect Bank", "WRONGSWIFT"):
             self.assertNotIn(stale_value, rendered)
 
@@ -54,7 +64,7 @@ class TestInvoiceBankDetails(unittest.TestCase):
         template_path = PRINT_FORMATS / "internal_proforma_invoice_format" / "internal_proforma_invoice_format.html"
         rendered = self.render_block(
             template_path,
-            "<!-- ── BANK & PAYMENT INSTRUCTIONS ── -->",
+            "<!-- ── SRI BANK DETAIL ── -->",
             "<!-- ── SIGNATURES ── -->",
             SimpleNamespace(
                 vendor_bank_name="HDFC Bank Ltd.",
@@ -65,6 +75,16 @@ class TestInvoiceBankDetails(unittest.TestCase):
 
         for value in REQUIRED_BANK_DETAILS:
             self.assertIn(value, rendered)
+        for label in (
+            "SRI Bank Detail:",
+            "Account Name:",
+            "Account No:",
+            "Bank Name:",
+            "Bank Swift:",
+            "Correspondent Bank / Nostro Bank:",
+            "Nostro Swift Code:",
+        ):
+            self.assertIn(label, rendered)
         self.assertNotIn("HDFC", rendered)
         self.assertNotIn("50200012345678", rendered)
 

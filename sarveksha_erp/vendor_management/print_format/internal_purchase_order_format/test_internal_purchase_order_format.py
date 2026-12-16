@@ -19,7 +19,7 @@ class TestInternalPurchaseOrderFormat(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.template = FORMAT_PATH.read_text()
-        start = cls.template.index("<!-- ── BENEFICIARY AND REMITTANCE DETAILS ── -->")
+        start = cls.template.index("<!-- ── SRI BANK DETAIL ── -->")
         end = cls.template.index("<!-- ── SIGNATURES ── -->", start)
         cls.bank_block = cls.template[start:end]
         cls.environment = Environment(autoescape=False)
@@ -29,6 +29,16 @@ class TestInternalPurchaseOrderFormat(unittest.TestCase):
 
         for value in REQUIRED_BANK_DETAILS:
             self.assertIn(value, rendered)
+        for label in (
+            "SRI Bank Detail:",
+            "Account Name:",
+            "Account No:",
+            "Bank Name:",
+            "Bank Swift:",
+            "Correspondent Bank / Nostro Bank:",
+            "Nostro Swift Code:",
+        ):
+            self.assertIn(label, rendered)
         self.assertNotIn("40998877661", rendered)
         self.assertNotIn("HDFC", rendered)
 
