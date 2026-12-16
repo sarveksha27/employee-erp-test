@@ -350,55 +350,40 @@
   <div class="box-black" style="white-space:pre-wrap;">{{ doc.remarks | e }}</div>
   {% endif %}
 
-  <!-- ── VENDOR BANK DETAILS ── -->
-  {% set sri_supp = frappe.db.get_value("Supplier", doc.vendor, ["custom_bank_name", "custom_account_number", "custom_ifsc", "custom_swift_code", "custom_iban"], as_dict=True) or {} %}
-  {% set sri_ba = frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor, "is_default": 1}, ["bank", "bank_account_no", "iban"], as_dict=True) or frappe.db.get_value("Bank Account", {"party_type": "Supplier", "party": doc.vendor}, ["bank", "bank_account_no", "iban"], as_dict=True) or {} %}
-  {% set sri_bank = sri_supp.get("custom_bank_name") or sri_ba.get("bank") or doc.vendor_bank_name or "" %}
-  {% set sri_acct = sri_supp.get("custom_account_number") or sri_ba.get("bank_account_no") or doc.vendor_account_number or doc.get("vendor_bank_account") or "" %}
-  {% set sri_ifsc = sri_supp.get("custom_ifsc") or doc.vendor_ifsc or "" %}
-  {% set sri_swift = sri_supp.get("custom_swift_code") or doc.get("vendor_swift_code") or "" %}
-  {% set sri_iban = sri_supp.get("custom_iban") or sri_ba.get("iban") or doc.get("vendor_iban") or "" %}
-  {% if sri_bank or sri_acct or sri_ifsc or sri_swift or sri_iban %}
-  <div class="section-head">SRI BANK DETAILS</div>
+  <!-- ── BENEFICIARY AND REMITTANCE DETAILS ── -->
+  <div class="section-head">BENEFICIARY AND REMITTANCE DETAILS</div>
   <table class="fixed" style="margin-bottom:8px;">
     <colgroup>
       <col style="width:25%">
       <col style="width:75%">
     </colgroup>
     <tbody>
-      {% if sri_bank %}
       <tr>
-        <td class="lbl">Bank Name</td>
-        <td>{{ sri_bank }}</td>
+        <td class="lbl">Beneficiary Name</td>
+        <td>Sarveksha Realty &amp; Inframine LLP</td>
       </tr>
-      {% endif %}
-      {% if sri_acct %}
       <tr>
-        <td class="lbl">Account No.</td>
-        <td>{{ sri_acct }}</td>
+        <td class="lbl">Beneficiary Account Number</td>
+        <td>409002556124</td>
       </tr>
-      {% endif %}
-      {% if sri_ifsc %}
       <tr>
-        <td class="lbl">IFSC Code</td>
-        <td>{{ sri_ifsc }}</td>
+        <td class="lbl">Beneficiary Bank Name</td>
+        <td>RBL Bank Ltd.</td>
       </tr>
-      {% endif %}
-      {% if sri_swift %}
       <tr>
-        <td class="lbl">SWIFT Code</td>
-        <td>{{ sri_swift }}</td>
+        <td class="lbl">Beneficiary Bank Swift</td>
+        <td>RATNINBBXXX</td>
       </tr>
-      {% endif %}
-      {% if sri_iban %}
       <tr>
-        <td class="lbl">IBAN</td>
-        <td>{{ sri_iban }}</td>
+        <td class="lbl">Correspondent Bank / Nostro Bank</td>
+        <td>Standard Chartered Bank</td>
       </tr>
-      {% endif %}
+      <tr>
+        <td class="lbl">Nostro Swift Code</td>
+        <td>SCBLUS33XXX</td>
+      </tr>
     </tbody>
   </table>
-  {% endif %}
 
   <!-- ── SIGNATURES ── -->
   <table width="100%" cellspacing="0" cellpadding="0"

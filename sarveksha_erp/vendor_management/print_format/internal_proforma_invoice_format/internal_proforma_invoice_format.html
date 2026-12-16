@@ -273,26 +273,36 @@
   </table>
 
   <!-- ── BANK & PAYMENT INSTRUCTIONS ── -->
-  <div class="section-head">SELLER BANK &amp; REMITTANCE DETAILS</div>
+  <div class="section-head">BENEFICIARY AND REMITTANCE DETAILS</div>
   <table class="fixed" style="margin-bottom:12px;">
     <colgroup>
-      <col style="width:25%">
-      <col style="width:25%">
-      <col style="width:25%">
-      <col style="width:25%">
+      <col style="width:28%">
+      <col style="width:72%">
     </colgroup>
     <tbody>
       <tr>
-        <td class="lbl">Bank Name:</td>
-        <td>{{ doc.vendor_bank_name or "HDFC Bank Ltd." }}</td>
-        <td class="lbl">Account Number:</td>
-        <td>{{ doc.vendor_account_number or "50200012345678" }}</td>
+        <td class="lbl">Beneficiary Name:</td>
+        <td>Sarveksha Realty &amp; Inframine LLP</td>
       </tr>
       <tr>
-        <td class="lbl">IFSC Code:</td>
-        <td>{{ doc.vendor_ifsc or "HDFC0001234" }}</td>
-        <td class="lbl">Branch:</td>
-        <td>Corporate Branch, Mumbai</td>
+        <td class="lbl">Beneficiary Account Number:</td>
+        <td>409002556124</td>
+      </tr>
+      <tr>
+        <td class="lbl">Beneficiary Bank Name:</td>
+        <td>RBL Bank Ltd.</td>
+      </tr>
+      <tr>
+        <td class="lbl">Beneficiary Bank Swift:</td>
+        <td>RATNINBBXXX</td>
+      </tr>
+      <tr>
+        <td class="lbl">Correspondent Bank / Nostro Bank:</td>
+        <td>Standard Chartered Bank</td>
+      </tr>
+      <tr>
+        <td class="lbl">Nostro Swift Code:</td>
+        <td>SCBLUS33XXX</td>
       </tr>
     </tbody>
   </table>

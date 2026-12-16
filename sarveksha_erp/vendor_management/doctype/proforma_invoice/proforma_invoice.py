@@ -117,19 +117,12 @@ class ProformaInvoice(Document):
 		if self.is_new() or not self.prepared_by:
 			self.prepared_by = frappe.session.user
 
-		# Default SRI banking credentials as per standard contract datasets
-		if not self.beneficiary_name:
-			self.beneficiary_name = "SARVEKSHA REALTY AND INFRAMINE LLP"
-		if not self.beneficiary_acc_no:
-			self.beneficiary_acc_no = "409002556124"
-		if not self.beneficiary_bank:
-			self.beneficiary_bank = "RBL Bank Ltd"
-		if not self.beneficiary_swift:
-			self.beneficiary_swift = "RATNINBBXXX"
-		if not self.nostro_bank:
-			self.nostro_bank = "STANDARD CHARTERED BANK"
-		if not self.nostro_swift:
-			self.nostro_swift = "SCBLUS33XXX"
+		self.beneficiary_name = "Sarveksha Realty & Inframine LLP"
+		self.beneficiary_acc_no = "409002556124"
+		self.beneficiary_bank = "RBL Bank Ltd."
+		self.beneficiary_swift = "RATNINBBXXX"
+		self.nostro_bank = "Standard Chartered Bank"
+		self.nostro_swift = "SCBLUS33XXX"
 
 	def calculate_totals(self):
 		"""

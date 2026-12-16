@@ -361,10 +361,10 @@
    "label": "Seller Bank & Remittance Instructions (SRI)"
   },
   {
-   "default": "SARVEKSHA REALTY AND INFRAMINE LLP",
+   "default": "Sarveksha Realty & Inframine LLP",
    "fieldname": "beneficiary_name",
    "fieldtype": "Data",
-   "label": "Beneficiary Account Name"
+   "label": "Beneficiary Name"
   },
   {
    "default": "409002556124",
@@ -373,7 +373,7 @@
    "label": "Beneficiary Account Number"
   },
   {
-   "default": "RBL Bank Ltd",
+   "default": "RBL Bank Ltd.",
    "fieldname": "beneficiary_bank",
    "fieldtype": "Data",
    "label": "Beneficiary Bank Name"
@@ -382,23 +382,23 @@
    "default": "RATNINBBXXX",
    "fieldname": "beneficiary_swift",
    "fieldtype": "Data",
-   "label": "Beneficiary SWIFT Code"
+   "label": "Beneficiary Bank Swift"
   },
   {
    "fieldname": "col_nostro",
    "fieldtype": "Column Break"
   },
   {
-   "default": "STANDARD CHARTERED BANK",
+   "default": "Standard Chartered Bank",
    "fieldname": "nostro_bank",
    "fieldtype": "Data",
-   "label": "Correspondent / Nostro Bank"
+   "label": "Correspondent Bank / Nostro Bank"
   },
   {
    "default": "SCBLUS33XXX",
    "fieldname": "nostro_swift",
    "fieldtype": "Data",
-   "label": "Nostro SWIFT Code"
+   "label": "Nostro Swift Code"
   },
   {
    "fieldname": "sec_sign",
