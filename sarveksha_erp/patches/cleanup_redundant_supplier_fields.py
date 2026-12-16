@@ -6,13 +6,21 @@ REDUNDANT_SUPPLIER_MAPPINGS = [
 	("custom_pan", "pan"),
 	("custom_bank_account_no", "custom_account_number"),
 	("custom_gstin", "tax_id"),
-	("custom_contact_email", "email_id"),
-	("custom_contact_phone", "mobile_no"),
 ]
+
+SUPPLIER_BANK_FIELDS = (
+	"custom_bank_name",
+	"custom_bank_branch",
+	"custom_account_number",
+	"custom_ifsc",
+	"custom_swift_code",
+	"custom_iban",
+	"custom_bank_currency",
+)
 
 
 def execute():
-	"""Migrate data from redundant Supplier custom fields to canonical fields and drop duplicates."""
+	"""Migrate redundant Supplier fields to canonical fields, drop duplicates, and unify permlevel=0."""
 	if not frappe.db.table_exists("Supplier"):
 		return
 
@@ -36,6 +44,15 @@ def execute():
 				frappe.db.sql_ddl(f"ALTER TABLE `tabSupplier` DROP COLUMN `{old_col}`")
 			except Exception:
 				pass
+
+	# Ensure Vendor & Equipment Manager and all Supplier viewers see Bank Details consistently
+	for fn in SUPPLIER_BANK_FIELDS:
+		cf_name = f"Supplier-{fn}"
+		if frappe.db.exists("Custom Field", cf_name):
+			frappe.db.set_value("Custom Field", cf_name, "permlevel", 0)
+		ps_name = f"Supplier-{fn}-permlevel"
+		if frappe.db.exists("Property Setter", ps_name):
+			frappe.delete_doc("Property Setter", ps_name, ignore_permissions=True, force=True)
 
 	frappe.db.commit()
 	frappe.clear_cache(doctype="Supplier")
