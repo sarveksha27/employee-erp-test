@@ -1,14 +1,1 @@
-# Pre-model sync patches (commented out for production safety to prevent modifying chart of accounts or running destructive deletes)
-# sarveksha_erp.patches.pre_migrate_create_companies
-# sarveksha_erp.patches.repair_company_default_accounts
-
-# Post-model sync patches
-# sarveksha_erp.patches.fix_account_currencies
-sarveksha_erp.patches.provision_users
-sarveksha_erp.patches.provision_finance_users
-sarveksha_erp.patches.setup_payment_entry_defaults
-sarveksha_erp.patches.v1_setup_departments_and_permissions
-sarveksha_erp.patches.setup_payment_terms
-sarveksha_erp.patches.setup_vendor_payment_terms_v2
-sarveksha_erp.patches.cleanup_test_data
-sarveksha_erp.patches.cleanup_redundant_supplier_fields
+# One-time migration patches removed after deployment.

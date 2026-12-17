@@ -41,6 +41,7 @@ build/
 
 # ─── Local Documentation & Scratch Files ─────────────────
 README_LOCAL_TIMELINE.md
+datasets-needed/
 sarveksha_erp/generate_test_scenarios.py
 sarveksha_erp/generate_pending_advance_pos.py
 

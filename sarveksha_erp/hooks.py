@@ -41,89 +41,6 @@ doctype_list_js = {
 }
 
 
-fixtures = [
-    {
-        "dt": "Role",
-        "filters": [
-            ["name", "in", ["PO Generator", "PO Verifier", "PO Approver", "Vendor & Equipment Manager", "Accounts Clerk", "Accounts Manager"]]
-        ]
-    },
-    {
-        "dt": "Workflow",
-        "filters": [
-            ["name", "in", ["Vendor Purchase Order Workflow", "Payment Entry Approval Workflow"]]
-        ]
-    },
-    {
-        "dt": "Workflow State",
-        "filters": [
-            ["name", "in", [
-                "Draft",
-                "Generated (Yet to be Verified)",
-                "Verified (Yet to be approved)",
-                "Approved",
-                "Rejected by Approver",
-                "Rejected by Verifier",
-                "Cancelled",
-                "Pending Approval",
-                "Completed"
-            ]]
-        ]
-    },
-    {
-        "dt": "Workflow Action Master"
-    },
-    {
-        "dt": "Port"
-    },
-    {
-        "dt": "Client Script",
-        "filters": [
-            ["name", "in", ["Vendor PO List Buttons"]]
-        ]
-    },
-    {
-        "dt": "Custom DocPerm",
-        "filters": [
-            ["parent", "in", ["Payment Entry", "Journal Entry", "Purchase Invoice", "Supplier", "Bank Account", "Vendor Purchase Order"]],
-            [
-                "role",
-                "in",
-                [
-                    "All",
-                    "PO Generator",
-                    "PO Verifier",
-                    "PO Approver",
-                    "Accounts Clerk",
-                    "Accounts Manager",
-                    "System Manager",
-                ],
-            ],
-        ]
-    },
-    {
-        "dt": "Payment Term",
-        "filters": [
-            ["name", "in", ["100% Advance", "30% Advance", "70% Against BL", "Net 30 Days"]]
-        ]
-    },
-    {
-        "dt": "Payment Terms Template",
-        "filters": [
-            ["name", "in", ["100% Advance", "30% Advance - 70% Against BL", "Net 30 Days"]]
-        ]
-    },
-    {
-        "dt": "Custom Field",
-        "filters": [
-            ["name", "in", [
-                "Payment Entry-custom_payment_term_milestone",
-                "Payment Entry-custom_milestone_row_id",
-                "Payment Schedule-custom_milestone_status"
-            ]]
-        ]
-    },
-]
 
 # include js, css files in header of web template
 # web_include_css = "/assets/sarveksha_erp/css/sarveksha_erp.css"
@@ -226,16 +143,16 @@ after_migrate = "sarveksha_erp.install.after_migrate"
 
 has_permission = {
     "Vendor Purchase Order": "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.has_permission",
-    "Payment Entry": "sarveksha_erp.patches.v1_setup_departments_and_permissions.payment_entry_has_permission",
+    "Payment Entry": "sarveksha_erp.permissions.payment_entry_has_permission",
 }
 
 permission_query_conditions = {
     "Vendor Purchase Order": "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.get_permission_query_conditions",
-    "Payment Entry": "sarveksha_erp.patches.v1_setup_departments_and_permissions.payment_entry_permission_query_conditions",
+    "Payment Entry": "sarveksha_erp.permissions.payment_entry_permission_query_conditions",
 }
 
 override_whitelisted_methods = {
-    "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.get_supplier_payment_details": "sarveksha_erp.patches.v1_setup_departments_and_permissions.get_supplier_payment_details",
+    "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.get_supplier_payment_details": "sarveksha_erp.permissions.get_supplier_payment_details",
     "frappe.utils.print_format.download_pdf": "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.pdf_handler.download_pdf",
 }
 

@@ -69,8 +69,14 @@ frappe.ui.form.on("Vendor Purchase Order", {
 		const is_admin =
 			user_roles.includes("System Manager") || user_roles.includes("Administrator");
 
-		// Helper function to apply workflow action
-		const apply_action = function (action_name, refresh_timeline = false) {
+		// Helper function to apply workflow action with notification recipient selection
+		const DEFAULT_ROLE_BY_ACTION = {
+			"Generate PO": ["PO Verifier"],
+			Verify: ["PO Approver"],
+			Approve: ["Accounts Clerk"],
+		};
+
+		const apply_action = async function (action_name, refresh_timeline = false) {
 			const is_dirty = Boolean(
 				(frm.is_dirty && frm.is_dirty()) || frm.doc.__unsaved || frm.doc.__islocal,
 			);
@@ -80,36 +86,104 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				return;
 			}
 
-			const execute_action = () => {
-				frappe.dom.freeze();
-				frappe
-					.xcall("frappe.model.workflow.apply_workflow", {
-						doc: frm.doc,
-						action: action_name,
-					})
-					.then((doc) => {
-						frappe.model.sync(doc);
-						return frm.reload_doc().then(() => {
-							if (refresh_timeline && frm.timeline) {
-								frm.timeline.refresh();
-							}
-						});
-					})
-					.then(() => {
-						frappe.show_alert({
-							message: __("Action '{0}' applied successfully!", [action_name]),
-							indicator: "green",
-						});
-					})
-					.catch((err) => {
-						frappe.msgprint(__("Error applying action: ") + (err.message || err));
-					})
-					.finally(() => {
-						frappe.dom.unfreeze();
-					});
-			};
+			let options_data = { roles: [], users: [] };
+			try {
+				options_data =
+					(await frappe.xcall(
+						"sarveksha_erp.notifications.dispatcher.get_notification_recipient_options",
+						{ company: frm.doc.company || "" },
+					)) || options_data;
+			} catch (e) {
+				console.warn("Could not load notification recipient options:", e);
+			}
 
-			execute_action();
+			const role_choices = (options_data.roles || []).map((r) => ({
+				value: r,
+				description: "",
+			}));
+			const user_choices = (options_data.users || []).map((u) => ({
+				value: u.value,
+				description: u.label || u.value,
+			}));
+			const default_roles = (DEFAULT_ROLE_BY_ACTION[action_name] || []).filter((r) =>
+				(options_data.roles || []).includes(r),
+			);
+
+			const dialog = new frappe.ui.Dialog({
+				title: __("Send Forward — Email Notification"),
+				fields: [
+					{
+						fieldname: "send_mail",
+						fieldtype: "Select",
+						label: __("Send Email Notification?"),
+						options: ["Yes", "No"],
+						default: "Yes",
+						reqd: 1,
+					},
+					{
+						fieldname: "target_roles",
+						fieldtype: "MultiSelectPills",
+						label: __("Select Role(s)"),
+						depends_on: "eval:doc.send_mail=='Yes'",
+						default: default_roles,
+						get_data: (txt) => {
+							const q = (txt || "").toLowerCase();
+							return role_choices.filter((r) => r.value.toLowerCase().includes(q));
+						},
+					},
+					{
+						fieldname: "target_users",
+						fieldtype: "MultiSelectPills",
+						label: __("Select Person(s)"),
+						depends_on: "eval:doc.send_mail=='Yes'",
+						get_data: (txt) => {
+							const q = (txt || "").toLowerCase();
+							return user_choices.filter(
+								(u) =>
+									u.value.toLowerCase().includes(q) ||
+									(u.description || "").toLowerCase().includes(q),
+							);
+						},
+					},
+				],
+				primary_action_label: __("Send Forward"),
+				primary_action: (values) => {
+					dialog.hide();
+					frappe.dom.freeze();
+					frappe
+						.xcall(
+							"sarveksha_erp.notifications.dispatcher.apply_workflow_with_notifications",
+							{
+								doc: frm.doc,
+								action: action_name,
+								send_mail: values.send_mail === "Yes" ? 1 : 0,
+								roles: values.target_roles || [],
+								users: values.target_users || [],
+							},
+						)
+						.then((doc) => {
+							frappe.model.sync(doc);
+							return frm.reload_doc().then(() => {
+								if (refresh_timeline && frm.timeline) {
+									frm.timeline.refresh();
+								}
+							});
+						})
+						.then(() => {
+							frappe.show_alert({
+								message: __("Action '{0}' applied successfully!", [action_name]),
+								indicator: "green",
+							});
+						})
+						.catch((err) => {
+							frappe.msgprint(__("Error applying action: ") + (err.message || err));
+						})
+						.finally(() => {
+							frappe.dom.unfreeze();
+						});
+				},
+			});
+			dialog.show();
 		};
 
 		// Helper function to open review comments / send back popup dialog
