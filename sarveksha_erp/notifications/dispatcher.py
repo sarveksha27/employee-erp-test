@@ -465,3 +465,98 @@ def get_users_by_role(role_name, company=None):
 		for user in ordered_active
 		if user not in allowed_by_user or company in allowed_by_user[user]
 	]
+
+
+def resolve_override_recipients(default_recipients, company=None):
+	"""Return (recipients, send_email, include_actor) applying any active UI dialog override."""
+	flags = getattr(frappe, "flags", None)
+	override = getattr(flags, "workflow_notification_override", None) if flags is not None else None
+	if not isinstance(override, dict):
+		return default_recipients, True, False
+
+	send_email = bool(override.get("send_mail", True))
+	if not send_email:
+		return default_recipients, False, False
+
+	selected_roles = _normalize_recipients(override.get("roles"))
+	selected_users = _normalize_recipients(override.get("users"))
+
+	if not selected_roles and not selected_users:
+		return default_recipients, True, False
+
+	combined = []
+	if selected_roles:
+		combined.extend(get_users_by_role(selected_roles, company=company))
+	if selected_users:
+		combined.extend(selected_users)
+	return _normalize_recipients(combined), True, bool(selected_users)
+
+
+@frappe.whitelist()
+def get_notification_recipient_options(company=None):
+	"""Return active Roles and Users for the Send Forward notification picker."""
+	excluded_roles = {"All", "Guest", "Desk User"}
+	enabled_users = frappe.get_all(
+		"User",
+		filters={"enabled": 1, "name": ["!=", "Guest"], "user_type": "System User"},
+		fields=["name", "full_name"],
+		order_by="full_name asc, name asc",
+	)
+	if company and enabled_users:
+		user_ids = [u.name for u in enabled_users]
+		company_perms = frappe.get_all(
+			"User Permission",
+			filters={"user": ["in", user_ids], "allow": "Company"},
+			fields=["user", "for_value"],
+		)
+		if company_perms:
+			allowed_by_user = {}
+			for perm in company_perms:
+				allowed_by_user.setdefault(perm.user, set()).add(perm.for_value)
+			enabled_users = [
+				u for u in enabled_users if u.name not in allowed_by_user or company in allowed_by_user[u.name]
+			]
+
+	user_ids = [u.name for u in enabled_users]
+	role_rows = (
+		frappe.get_all(
+			"Has Role",
+			filters={"parent": ["in", user_ids], "parenttype": "User"},
+			pluck="role",
+		)
+		if user_ids
+		else []
+	)
+	roles = sorted({r for r in role_rows if r and r not in excluded_roles})
+	users = [
+		{
+			"value": u.name,
+			"label": f"{u.full_name} ({u.name})" if u.full_name and u.full_name != u.name else u.name,
+		}
+		for u in enabled_users
+	]
+	return {"roles": roles, "users": users}
+
+
+@frappe.whitelist()
+def apply_workflow_with_notifications(doc, action, send_mail=1, roles=None, users=None):
+	"""Apply a Frappe workflow action while passing user-selected email recipients."""
+	import json
+	from frappe.model.workflow import apply_workflow
+
+	if isinstance(doc, str):
+		doc = json.loads(doc)
+	if isinstance(roles, str):
+		roles = json.loads(roles) if roles.strip() else []
+	if isinstance(users, str):
+		users = json.loads(users) if users.strip() else []
+
+	frappe.flags.workflow_notification_override = {
+		"send_mail": cint(send_mail) == 1,
+		"roles": roles or [],
+		"users": users or [],
+	}
+	try:
+		return apply_workflow(doc=doc, action=action)
+	finally:
+		frappe.flags.workflow_notification_override = None
