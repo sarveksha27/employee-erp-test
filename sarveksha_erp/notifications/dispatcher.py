@@ -287,7 +287,8 @@ def notify_users(
 	include_actor=False,
 	status_label=None,
 	attachments=None,
-	send_email=True,
+	send_email=False,
+	minimal=False,
 ):
 	"""Send in-app Bell alerts (Notification Log) and queue-safe HTML emails with deep links.
 
@@ -364,37 +365,48 @@ def notify_users(
 				reference_name=docname,
 			)
 
-	email_recipients = _resolve_email_addresses(valid_users)
+	email_recipients = []
 	email_queued = False
 	email_skipped_reason = None
 	if not send_email:
 		email_skipped_reason = "email_disabled_by_caller"
-	elif not email_recipients:
-		email_skipped_reason = "no_email_recipients"
-	elif not has_outgoing_email_account():
-		email_skipped_reason = "no_outgoing_email_account"
 	else:
-		try:
-			sendmail_kwargs = {
-				"recipients": email_recipients,
-				"subject": subject,
-				"message": html_message,
-				"reference_doctype": doctype,
-				"reference_name": docname,
-				"now": False,
-			}
-			if attachments:
-				sendmail_kwargs["attachments"] = attachments
-			frappe.sendmail(**sendmail_kwargs)
-			email_queued = True
-		except Exception:
-			email_skipped_reason = "sendmail_error"
-			frappe.log_error(
-				title="Notification Dispatch Error",
-				message=frappe.get_traceback(),
-				reference_doctype=doctype,
-				reference_name=docname,
-			)
+		email_recipients = _resolve_email_addresses(valid_users)
+		if not email_recipients:
+			email_skipped_reason = "no_email_recipients"
+		elif not has_outgoing_email_account():
+			email_skipped_reason = "no_outgoing_email_account"
+		else:
+			email_message = html_message
+			if minimal:
+				email_message = (
+					f'<div style="font-family:sans-serif;font-size:13px;color:#1f2937;">'
+					f'<p style="margin:0 0 8px 0;">{_safe_escape(task_completed)}</p>'
+					f'<p style="margin:0 0 10px 0;">{_safe_escape(pending_action)}</p>'
+					f'<p style="margin:0;"><a href="{_safe_escape(primary_url)}">Open {_safe_escape(doctype)} ({_safe_escape(docname)})</a></p>'
+					f"</div>"
+				)
+			try:
+				sendmail_kwargs = {
+					"recipients": email_recipients,
+					"subject": subject,
+					"message": email_message,
+					"reference_doctype": doctype,
+					"reference_name": docname,
+					"now": False,
+				}
+				if attachments:
+					sendmail_kwargs["attachments"] = attachments
+				frappe.sendmail(**sendmail_kwargs)
+				email_queued = True
+			except Exception:
+				email_skipped_reason = "sendmail_error"
+				frappe.log_error(
+					title="Notification Dispatch Error",
+					message=frappe.get_traceback(),
+					reference_doctype=doctype,
+					reference_name=docname,
+				)
 
 	return {
 		"notified_users": valid_users,
@@ -467,35 +479,40 @@ def get_users_by_role(role_name, company=None):
 	]
 
 
-def resolve_override_recipients(default_recipients, company=None):
-	"""Return (recipients, send_email, include_actor) applying any active UI dialog override."""
-	flags = getattr(frappe, "flags", None)
-	override = getattr(flags, "workflow_notification_override", None) if flags is not None else None
-	if not isinstance(override, dict):
-		return default_recipients, True, False
+def _get_workflow_notification_override():
+	"""Safely read frappe.flags.workflow_notification_override even when LocalProxy is unbound."""
+	try:
+		flags = getattr(frappe, "flags", None)
+		override = getattr(flags, "workflow_notification_override", None) if flags is not None else None
+		return override if isinstance(override, dict) else None
+	except Exception:
+		return None
 
-	send_email = bool(override.get("send_mail", True))
+
+def resolve_override_recipients(default_recipients):
+	"""Return (recipients, send_email, include_actor) applying any active UI dialog override.
+
+	Automatic emails are disabled by default; emails are sent only when explicitly opted in
+	via the Send Forward dialog, targeting selected person(s) (not roles).
+	"""
+	override = _get_workflow_notification_override()
+	if not override:
+		return default_recipients, False, False
+
+	send_email = bool(override.get("send_mail", False))
 	if not send_email:
 		return default_recipients, False, False
 
-	selected_roles = _normalize_recipients(override.get("roles"))
 	selected_users = _normalize_recipients(override.get("users"))
+	if not selected_users:
+		return default_recipients, False, False
 
-	if not selected_roles and not selected_users:
-		return default_recipients, True, False
-
-	combined = []
-	if selected_roles:
-		combined.extend(get_users_by_role(selected_roles, company=company))
-	if selected_users:
-		combined.extend(selected_users)
-	return _normalize_recipients(combined), True, bool(selected_users)
+	return selected_users, True, True
 
 
 @frappe.whitelist()
 def get_notification_recipient_options(company=None):
-	"""Return active Roles and Users for the Send Forward notification picker."""
-	excluded_roles = {"All", "Guest", "Desk User"}
+	"""Return active System Users for the person-based Send Forward notification picker."""
 	enabled_users = frappe.get_all(
 		"User",
 		filters={"enabled": 1, "name": ["!=", "Guest"], "user_type": "System User"},
@@ -517,17 +534,6 @@ def get_notification_recipient_options(company=None):
 				u for u in enabled_users if u.name not in allowed_by_user or company in allowed_by_user[u.name]
 			]
 
-	user_ids = [u.name for u in enabled_users]
-	role_rows = (
-		frappe.get_all(
-			"Has Role",
-			filters={"parent": ["in", user_ids], "parenttype": "User"},
-			pluck="role",
-		)
-		if user_ids
-		else []
-	)
-	roles = sorted({r for r in role_rows if r and r not in excluded_roles})
 	users = [
 		{
 			"value": u.name,
@@ -535,25 +541,22 @@ def get_notification_recipient_options(company=None):
 		}
 		for u in enabled_users
 	]
-	return {"roles": roles, "users": users}
+	return {"users": users}
 
 
 @frappe.whitelist()
-def apply_workflow_with_notifications(doc, action, send_mail=1, roles=None, users=None):
+def apply_workflow_with_notifications(doc, action, send_mail=0, users=None):
 	"""Apply a Frappe workflow action while passing user-selected email recipients."""
 	import json
 	from frappe.model.workflow import apply_workflow
 
 	if isinstance(doc, str):
 		doc = json.loads(doc)
-	if isinstance(roles, str):
-		roles = json.loads(roles) if roles.strip() else []
 	if isinstance(users, str):
 		users = json.loads(users) if users.strip() else []
 
 	frappe.flags.workflow_notification_override = {
 		"send_mail": cint(send_mail) == 1,
-		"roles": roles or [],
 		"users": users or [],
 	}
 	try:
