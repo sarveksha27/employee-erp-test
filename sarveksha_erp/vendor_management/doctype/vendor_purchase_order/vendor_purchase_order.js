@@ -69,11 +69,39 @@ frappe.ui.form.on("Vendor Purchase Order", {
 		const is_admin =
 			user_roles.includes("System Manager") || user_roles.includes("Administrator");
 
-		// Helper function to apply workflow action with notification recipient selection
-		const DEFAULT_ROLE_BY_ACTION = {
-			"Generate PO": ["PO Verifier"],
-			Verify: ["PO Approver"],
-			Approve: ["Accounts Clerk"],
+		// Helper function to apply workflow action with person-based email notification dialog
+		const run_workflow_call = function (action_name, send_mail, users, refresh_timeline) {
+			frappe.dom.freeze();
+			frappe
+				.xcall(
+					"sarveksha_erp.notifications.dispatcher.apply_workflow_with_notifications",
+					{
+						doc: frm.doc,
+						action: action_name,
+						send_mail: send_mail ? 1 : 0,
+						users: users || [],
+					},
+				)
+				.then((doc) => {
+					frappe.model.sync(doc);
+					return frm.reload_doc().then(() => {
+						if (refresh_timeline && frm.timeline) {
+							frm.timeline.refresh();
+						}
+					});
+				})
+				.then(() => {
+					frappe.show_alert({
+						message: __("Action '{0}' applied successfully!", [action_name]),
+						indicator: "green",
+					});
+				})
+				.catch((err) => {
+					frappe.msgprint(__("Error applying action: ") + (err.message || err));
+				})
+				.finally(() => {
+					frappe.dom.unfreeze();
+				});
 		};
 
 		const apply_action = async function (action_name, refresh_timeline = false) {
@@ -86,7 +114,13 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				return;
 			}
 
-			let options_data = { roles: [], users: [] };
+			// Only Verify and Approve prompt for email notification recipients (by person, not role).
+			if (!["Verify", "Approve"].includes(action_name)) {
+				run_workflow_call(action_name, false, [], refresh_timeline);
+				return;
+			}
+
+			let options_data = { users: [] };
 			try {
 				options_data =
 					(await frappe.xcall(
@@ -97,90 +131,73 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				console.warn("Could not load notification recipient options:", e);
 			}
 
-			const role_choices = (options_data.roles || []).map((r) => ({
-				value: r,
-				description: "",
-			}));
 			const user_choices = (options_data.users || []).map((u) => ({
 				value: u.value,
 				description: u.label || u.value,
 			}));
-			const default_roles = (DEFAULT_ROLE_BY_ACTION[action_name] || []).filter((r) =>
-				(options_data.roles || []).includes(r),
-			);
+
+			const fields = [
+				{
+					fieldname: "send_mail",
+					fieldtype: "Select",
+					label: __("Send Email Notification?"),
+					options: ["Yes", "No"],
+					default: "Yes",
+					reqd: 1,
+				},
+			];
+
+			if (action_name === "Approve") {
+				const generator = frm.doc.prepared_by || frm.doc.owner || "-";
+				const verifier = frm.doc.verified_by || "-";
+				fields.push({
+					fieldname: "default_recipients_info",
+					fieldtype: "HTML",
+					depends_on: "eval:doc.send_mail=='Yes'",
+					options: `<div class="text-muted small mb-2" style="padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;">
+						<strong>${__("Default Recipients (Locked)")}:</strong><br>
+						${__("Generator")}: <code>${frappe.utils.escape_html(generator)}</code><br>
+						${__("Verifier")}: <code>${frappe.utils.escape_html(verifier)}</code>
+					</div>`,
+				});
+			}
+
+			fields.push({
+				fieldname: "target_users",
+				fieldtype: "MultiSelectPills",
+				label:
+					action_name === "Approve"
+						? __("Additional Person(s) to Notify (Optional)")
+						: __("Select Person(s) to Notify"),
+				depends_on: "eval:doc.send_mail=='Yes'",
+				get_data: (txt) => {
+					const q = (txt || "").toLowerCase();
+					return user_choices.filter(
+						(u) =>
+							u.value.toLowerCase().includes(q) ||
+							(u.description || "").toLowerCase().includes(q),
+					);
+				},
+			});
 
 			const dialog = new frappe.ui.Dialog({
-				title: __("Send Forward — Email Notification"),
-				fields: [
-					{
-						fieldname: "send_mail",
-						fieldtype: "Select",
-						label: __("Send Email Notification?"),
-						options: ["Yes", "No"],
-						default: "Yes",
-						reqd: 1,
-					},
-					{
-						fieldname: "target_roles",
-						fieldtype: "MultiSelectPills",
-						label: __("Select Role(s)"),
-						depends_on: "eval:doc.send_mail=='Yes'",
-						default: default_roles,
-						get_data: (txt) => {
-							const q = (txt || "").toLowerCase();
-							return role_choices.filter((r) => r.value.toLowerCase().includes(q));
-						},
-					},
-					{
-						fieldname: "target_users",
-						fieldtype: "MultiSelectPills",
-						label: __("Select Person(s)"),
-						depends_on: "eval:doc.send_mail=='Yes'",
-						get_data: (txt) => {
-							const q = (txt || "").toLowerCase();
-							return user_choices.filter(
-								(u) =>
-									u.value.toLowerCase().includes(q) ||
-									(u.description || "").toLowerCase().includes(q),
-							);
-						},
-					},
-				],
+				title:
+					action_name === "Approve"
+						? __("Approve PO — Email Notification")
+						: __("Verify PO — Email Notification"),
+				fields,
 				primary_action_label: __("Send Forward"),
 				primary_action: (values) => {
+					const send_mail = values.send_mail === "Yes";
+					const selected_users = values.target_users || [];
+					if (send_mail && action_name === "Verify" && selected_users.length === 0) {
+						frappe.msgprint(
+							__("Please select at least one person to notify, or choose 'No'."),
+						);
+						return;
+					}
 					dialog.hide();
-					frappe.dom.freeze();
-					frappe
-						.xcall(
-							"sarveksha_erp.notifications.dispatcher.apply_workflow_with_notifications",
-							{
-								doc: frm.doc,
-								action: action_name,
-								send_mail: values.send_mail === "Yes" ? 1 : 0,
-								roles: values.target_roles || [],
-								users: values.target_users || [],
-							},
-						)
-						.then((doc) => {
-							frappe.model.sync(doc);
-							return frm.reload_doc().then(() => {
-								if (refresh_timeline && frm.timeline) {
-									frm.timeline.refresh();
-								}
-							});
-						})
-						.then(() => {
-							frappe.show_alert({
-								message: __("Action '{0}' applied successfully!", [action_name]),
-								indicator: "green",
-							});
-						})
-						.catch((err) => {
-							frappe.msgprint(__("Error applying action: ") + (err.message || err));
-						})
-						.finally(() => {
-							frappe.dom.unfreeze();
-						});
+					run_workflow_call(action_name, send_mail, selected_users, refresh_timeline);
 				},
 			});
 			dialog.show();

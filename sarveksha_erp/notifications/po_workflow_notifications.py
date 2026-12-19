@@ -13,6 +13,8 @@ from frappe import _
 from frappe.utils import flt, fmt_money
 
 from sarveksha_erp.notifications.dispatcher import (
+	_get_workflow_notification_override,
+	_normalize_recipients,
 	get_users_by_role,
 	notify_users,
 	resolve_override_recipients,
@@ -74,11 +76,9 @@ def on_vpo_update(doc, method=None):
 	company = doc.get("company")
 
 	# 1. PO Submitted for Verification: Draft -> Generated (Yet to be Verified)
+	# Automatic emails are disabled; Bell alert only.
 	if old_state == "Draft" and new_state == "Generated (Yet to be Verified)":
-		default_recipients = get_users_by_role("PO Verifier", company=company)
-		recipients, send_email, include_actor = resolve_override_recipients(
-			default_recipients, company=company
-		)
+		recipients = get_users_by_role("PO Verifier", company=company)
 		notify_users(
 			recipients=recipients,
 			subject=_("PO {0} Submitted for Verification").format(po_ref),
@@ -86,27 +86,35 @@ def on_vpo_update(doc, method=None):
 			pending_action=_("Please review items, rates, and payment terms and verify the PO."),
 			doctype="Vendor Purchase Order",
 			docname=doc.name,
-			include_actor=include_actor,
-			send_email=send_email,
 		)
 		return
 
 	# 2. PO Verified: Generated (Yet to be Verified) -> Verified (Yet to be approved)
 	if old_state == "Generated (Yet to be Verified)" and new_state == "Verified (Yet to be approved)":
 		default_recipients = get_users_by_role("PO Approver", company=company)
-		recipients, send_email, include_actor = resolve_override_recipients(
-			default_recipients, company=company
-		)
+		selected_recipients, send_email, include_actor = resolve_override_recipients(default_recipients)
+		# Always send Bell-only alert to PO Approver(s)
 		notify_users(
-			recipients=recipients,
+			recipients=default_recipients,
 			subject=_("PO {0} Verified — Pending Approval").format(po_ref),
 			task_completed=_("PO {0} has been verified by {1}.").format(po_ref, actor),
-			pending_action=_("Please review and approve the PO to release it to Finance."),
+			pending_action=_("Please review and approve this PO."),
 			doctype="Vendor Purchase Order",
 			docname=doc.name,
-			include_actor=include_actor,
-			send_email=send_email,
 		)
+		# Send minimal email only to explicitly selected person(s)
+		if send_email:
+			notify_users(
+				recipients=selected_recipients,
+				subject=_("PO {0} Verified — Pending Approval").format(po_ref),
+				task_completed=_("PO {0} has been verified by {1}.").format(po_ref, actor),
+				pending_action=_("Please review and approve this PO."),
+				doctype="Vendor Purchase Order",
+				docname=doc.name,
+				include_actor=include_actor,
+				send_email=True,
+				minimal=True,
+			)
 		return
 
 	# 4. Send-Back: Verifier -> Generator
@@ -168,24 +176,34 @@ def on_vpo_submit(doc, method=None):
 	currency = doc.get("currency") or "INR"
 	grand_total_fmt = fmt_money(flt(doc.get("grand_total") or 0), currency=currency)
 
-	# Notify PO Generator
-	_unused_recipients, send_email, include_actor = resolve_override_recipients([], company=company)
+	# Default locked recipients on approval: Verifier + Generator
+	locked_recipients = []
+	if doc.get("verified_by"):
+		locked_recipients.append(doc.get("verified_by"))
+	locked_recipients.extend(_generator_recipients(doc))
+
+	override = _get_workflow_notification_override()
+	send_email = bool(override.get("send_mail")) if override else False
+	extra_users = _normalize_recipients(override.get("users")) if override else []
+	approval_recipients = _normalize_recipients([*locked_recipients, *extra_users])
+
 	notify_users(
-		recipients=_generator_recipients(doc),
+		recipients=approval_recipients,
 		subject=_("PO {0} Approved").format(po_ref),
-		task_completed=_("PO {0} has been approved by {1}.").format(po_ref, actor),
-		pending_action=_("Approved and routed to Finance."),
+		task_completed=_("PO {0} for {1} ({2}) has been approved by {3}.").format(
+			po_ref, vendor_name or "Vendor", grand_total_fmt, actor
+		),
+		pending_action=_("PO is approved."),
 		doctype="Vendor Purchase Order",
 		docname=doc.name,
 		status_label="Task Completed",
+		include_actor=actor in extra_users,
 		send_email=send_email,
+		minimal=True,
 	)
 
-	# Notify Accounts Clerk(s) (or user-selected roles/persons) that PO is ready for Finance
-	default_clerks = get_users_by_role("Accounts Clerk", company=company)
-	clerk_recipients, send_email, include_actor = resolve_override_recipients(
-		default_clerks, company=company
-	)
+	# Bell-only alert for Accounts Clerk(s) (no automatic mail)
+	clerk_recipients = get_users_by_role("Accounts Clerk", company=company)
 	notify_users(
 		recipients=clerk_recipients,
 		subject=_("PO {0} Approved — Pending Tax Verification & Payment Prep").format(po_ref),
@@ -196,8 +214,6 @@ def on_vpo_submit(doc, method=None):
 		doctype="Vendor Purchase Order",
 		docname=doc.name,
 		status_label="Action Required",
-		include_actor=include_actor,
-		send_email=send_email,
 	)
 
 

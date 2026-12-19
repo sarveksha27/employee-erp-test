@@ -459,106 +459,13 @@ def dispatch_procurement_notification(po, doc, currency: str, formatted_amount: 
         creator_user if "@" in creator_user else None
     )
     if creator_email and "@" in creator_email:
-        attachments = []
-        if pdf_bytes:
-            attachments.append({
-                "fname": f"Payment_Proof_{doc.name}.pdf",
-                "fcontent": pdf_bytes,
-            })
-
-        vendor_name = frappe.db.get_value("Supplier", po.vendor, "supplier_name") or po.vendor
-        if not frappe.db.exists("Email Account", {"enable_outgoing": 1, "default_outgoing": 1}):
-            return
-        try:
-            frappe.sendmail(
-                recipients=[creator_email],
-                subject=f"Payment Confirmation: Sarveksha PO {po_identifier} - Funds Dispatched",
-                message=f"""
-                <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px;">
-                    <h3 style="color: #0f766e; margin-bottom: 8px;">Payment Execution &amp; Settlement Confirmation</h3>
-                    <p>Dear {frappe.db.get_value('User', creator_user, 'full_name') or creator_user},</p>
-                    <p>We are pleased to inform you that payment for Purchase Order <b>{po_identifier}</b> has been successfully approved, executed, and posted to the General Ledger.</p>
-                    <table style="border-collapse: collapse; width: 100%; margin: 14px 0; border: 1px solid #e2e8f0; font-size: 13px;">
-                        <tr style="background: #f8fafc;"><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">PO Reference:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{po_identifier}</td></tr>
-                        <tr><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Vendor / Supplier:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{vendor_name}</td></tr>
-                        <tr style="background: #f8fafc;"><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Payment Entry:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{doc.name}</td></tr>
-                        <tr><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Bank UTR / Ref:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{utr_display}</td></tr>
-                        <tr style="background: #f8fafc;"><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Net Amount Paid:</td><td style="padding: 6px 10px; font-weight: bold; color: #0f766e; border: 1px solid #e2e8f0;">{currency} {formatted_amount}</td></tr>
-                        <tr><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Posting Date:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{doc.posting_date}</td></tr>
-                        <tr style="background: #f8fafc;"><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Payment Status:</td><td style="padding: 6px 10px; font-weight: bold; color: #059669; border: 1px solid #e2e8f0;">Paid (Completed)</td></tr>
-                    </table>
-                    <p>The official <b>Payment Receipt Proof PDF</b> is attached to this email and is now accessible directly under the Purchase Order attachments in the ERP desk.</p>
-                    <p>You can now use the <b>"Send Payment Proof to Vendor"</b> button on the Purchase Order form to dispatch official payment advice to the supplier.</p>
-                    <br>
-                    <p style="margin: 0;">Best Regards,<br><b>Sarveksha Finance &amp; Accounts Team</b></p>
-                </div>
-                """,
-                attachments=attachments,
-                now=True,
-            )
-        except Exception as e:
-            frappe.log_error(
-                title=f"Failed sending payment email to procurement user {creator_email}",
-                message=str(e),
-            )
+        # Automatic payment confirmation emails are disabled; PDF proof remains attached on the PO.
+        return
 
 
 def dispatch_finance_audit_notification(po, doc, currency: str, formatted_amount: str):
-    """
-    Dispatches audit log email to the Finance & Accounts team confirming successful General Ledger posting.
-    """
-    finance_emails = set()
-
-    # Find users with Accounts Manager or Accounts Clerk roles
-    finance_user_records = frappe.get_all(
-        "Has Role",
-        filters={"role": ["in", ["Accounts Manager", "Accounts Clerk"]], "parenttype": "User"},
-        pluck="parent",
-    )
-    if finance_user_records:
-        for u in frappe.get_all(
-            "User",
-            filters={"name": ["in", list(finance_user_records)], "enabled": 1},
-            fields=["email"],
-        ):
-            if u.email and "@" in u.email:
-                finance_emails.add(u.email)
-
-    # Known standard test accounts
-    for default_email in ["finance_manager1@sarveksha.com", "finance_clerk1@sarveksha.com"]:
-        if frappe.db.exists("User", default_email):
-            finance_emails.add(default_email)
-
-    if not finance_emails or not frappe.db.exists("Email Account", {"enable_outgoing": 1, "default_outgoing": 1}):
-        return
-
-    po_identifier = po.ref_number or po.name
-    utr_display = doc.reference_no or doc.name
-
-    try:
-        frappe.sendmail(
-            recipients=list(finance_emails),
-            subject=f"Audit Alert: Payment Entry {doc.name} Posted to General Ledger",
-            message=f"""
-            <div style="font-family: Arial, sans-serif; color: #1e293b; max-width: 600px;">
-                <h3 style="color: #0f766e; margin-bottom: 8px;">General Ledger Posting Audit Confirmation</h3>
-                <p>Payment Entry <b>{doc.name}</b> has been approved and successfully submitted to the General Ledger.</p>
-                <table style="border-collapse: collapse; width: 100%; margin: 14px 0; border: 1px solid #e2e8f0; font-size: 13px;">
-                    <tr style="background: #f8fafc;"><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Payment Entry:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{doc.name}</td></tr>
-                    <tr><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Approved / Submitted By:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{frappe.session.user}</td></tr>
-                    <tr style="background: #f8fafc;"><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Beneficiary (Party):</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{doc.party_name or doc.party}</td></tr>
-                    <tr><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Net Amount:</td><td style="padding: 6px 10px; font-weight: bold; color: #0f766e; border: 1px solid #e2e8f0;">{currency} {formatted_amount}</td></tr>
-                    <tr style="background: #f8fafc;"><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Bank Ref / UTR:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{utr_display}</td></tr>
-                    <tr><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Posting Date:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{doc.posting_date}</td></tr>
-                    <tr style="background: #f8fafc;"><td style="padding: 6px 10px; font-weight: bold; border: 1px solid #e2e8f0;">Linked PO:</td><td style="padding: 6px 10px; border: 1px solid #e2e8f0;">{po_identifier}</td></tr>
-                </table>
-                <p style="font-size: 11px; color: #64748b;"><i>Automated audit notification generated on General Ledger transaction completion.</i></p>
-            </div>
-            """,
-            now=True,
-        )
-    except Exception as e:
-        frappe.log_error(title="Failed to send finance audit email", message=str(e))
+    """Automatic finance audit emails are disabled."""
+    return
 
 
 @frappe.whitelist()

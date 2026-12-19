@@ -39,9 +39,11 @@ build/
 .idea/
 *.sublime-*
 
-# ─── Local Documentation & Scratch Files ─────────────────
+# ─── Local Documentation, Temp Fixtures & Scratch Files ─
 README_LOCAL_TIMELINE.md
 datasets-needed/
+sarveksha_erp/fixtures/
+*.fixture.json
 sarveksha_erp/generate_test_scenarios.py
 sarveksha_erp/generate_pending_advance_pos.py
 
