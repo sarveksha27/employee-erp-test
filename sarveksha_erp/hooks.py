@@ -189,6 +189,7 @@ doc_events = {
     },
     "Payment Entry": {
         "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
+        "before_insert": "sarveksha_erp.permissions.validate_payment_entry_creator",
         "after_insert": [
             "sarveksha_erp.payment_tracking.events.payment_entry_events.on_payment_change",
             "sarveksha_erp.notifications.payment_workflow_notifications.on_payment_entry_after_insert",
