@@ -524,32 +524,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			["Not Forwarded", "Pending Tax Verification"].includes(pws)
 		) {
 			frm.add_custom_button(__("Verify Taxes & Send Forward"), function () {
-				const d = new frappe.ui.Dialog({
-					title: __("Verify PO Taxes & Forward to Accounts Manager"),
-					fields: [
-						{
-							fieldname: "remarks",
-							fieldtype: "Small Text",
-							label: __("Tax Verification Remarks (Optional)"),
-						},
-					],
-					primary_action_label: __("Send Forward"),
-					primary_action(values) {
-						frappe
-							.call({
-								method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.clerk_verify_taxes_and_forward",
-								args: { po_name: frm.doc.name, remarks: values.remarks || "" },
-								freeze: true,
-								freeze_message: __("Forwarding to Accounts Manager..."),
-							})
-							.then(() => {
-								d.hide();
-								frm.reload_doc();
-								frappe.show_alert({ message: __("Forwarded to Accounts Manager."), indicator: "green" });
-							});
-					},
-				});
-				d.show();
+				show_clerk_payment_preparation_dialog(frm);
 			});
 			frm.change_custom_button_type(__("Verify Taxes & Send Forward"), null, "primary");
 
@@ -627,10 +602,21 @@ frappe.ui.form.on("Vendor Purchase Order", {
 						if (!r.message) return;
 						const s = r.message;
 						const bank_opts = (s.bank_accounts || []).map((b) => b.name);
-						const default_amt = s.advance_amount > 0 && s.total_paid <= 0 ? Math.min(s.advance_amount, s.balance_due) : s.balance_due;
+						const prep = parse_clerk_payment_preparation(frm);
+						// Pay the clerk's prepared net payable; fall back to the old advance/balance rule.
+						const default_amt = prep
+							? flt(prep.net_payable, 2)
+							: s.advance_amount > 0 && s.total_paid <= 0
+								? Math.min(s.advance_amount, s.balance_due)
+								: s.balance_due;
 						const d = new frappe.ui.Dialog({
 							title: __("Send Payment Details to Accounts Clerk — {0}", [s.ref_number]),
 							fields: [
+								{
+									fieldname: "clerk_preparation",
+									fieldtype: "HTML",
+									options: clerk_preparation_html(prep, s.currency),
+								},
 								{
 									fieldname: "payment_date",
 									fieldtype: "Date",
@@ -643,6 +629,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 									fieldtype: "Currency",
 									label: __("Amount Paid ({0})", [s.currency]),
 									default: default_amt,
+									description: prep ? __("Net payable prepared by the Accounts Clerk. If you pay a different amount, explain why in the notes.") : "",
 									reqd: 1,
 								},
 								{
@@ -2759,6 +2746,173 @@ function recalculate_payment_schedule_amounts(frm) {
 	frm.refresh_field("payment_schedule");
 }
 
+// Accounts Clerk's payment preparation (amount due, TDS, deductions, net payable) saved on the PO.
+function parse_clerk_payment_preparation(frm) {
+	if (!frm.doc.clerk_payment_preparation) return null;
+	try {
+		return JSON.parse(frm.doc.clerk_payment_preparation);
+	} catch (e) {
+		return null;
+	}
+}
+
+function clerk_preparation_html(prep, currency) {
+	if (!prep) return "";
+	const money = (v) => format_currency(flt(v, 2), currency);
+	const row = (label, value, strong) =>
+		`<div style="display:flex; justify-content:space-between; padding:2px 0;"><span style="color:#475569;">${label}</span><span style="${strong ? "font-weight:700; color:#0f172a;" : "color:#0f172a;"}">${value}</span></div>`;
+	return `
+		<div style="background:#f0fdf4; border:1px solid #bbf7d0; border-left:4px solid #16a34a; border-radius:6px; padding:10px 14px; margin-bottom:10px; font-size:12.5px;">
+			<div style="font-weight:700; color:#166534; margin-bottom:6px;">${__("Prepared by Accounts Clerk")}${prep.prepared_by ? ` — ${frappe.utils.escape_html(prep.prepared_by)}` : ""}</div>
+			${row(__("Amount Due"), money(prep.amount_due))}
+			${row(__("TDS"), "− " + money(prep.tds_amount))}
+			${row(__("Other Deductions") + (prep.deduction_reason ? ` (${frappe.utils.escape_html(prep.deduction_reason)})` : ""), "− " + money(prep.other_deductions))}
+			<div style="border-top:1px dashed #86efac; margin:4px 0;"></div>
+			${row(__("Net Payable"), money(prep.net_payable), true)}
+			${prep.remarks ? `<div style="margin-top:6px; color:#334155;"><em>${__("Remarks:")} ${frappe.utils.escape_html(prep.remarks)}</em></div>` : ""}
+		</div>`;
+}
+
+function show_clerk_payment_preparation_dialog(frm) {
+	frappe.call({
+		method: "sarveksha_erp.payment_tracking.payment_generator.get_clerk_payment_preparation",
+		args: { po_name: frm.doc.name },
+		freeze: true,
+		freeze_message: __("Calculating payment due..."),
+		callback: function (r) {
+			if (!r.message) return;
+			const s = r.message;
+			const saved = s.saved || {};
+			const money = (v) => format_currency(flt(v, 2), s.currency);
+
+			const summary_html = `
+				<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 14px; margin-bottom:8px; font-size:12.5px;">
+					<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:8px;">
+						<div><div style="color:#64748b; font-size:11px;">${__("Grand Total")}</div><div style="font-weight:700;">${money(s.grand_total)}</div></div>
+						<div><div style="color:#64748b; font-size:11px;">${__("Already Paid")}</div><div style="font-weight:700; color:#059669;">${money(s.total_paid)}</div>
+							${s.advance_amount > 0 ? `<div style="font-size:10.5px; color:#64748b;">${__("Advance paid: {0} of {1}", [money(s.advance_paid), money(s.advance_amount)])}</div>` : ""}</div>
+						<div><div style="color:#64748b; font-size:11px;">${__("Balance")}</div><div style="font-weight:700; color:#dc2626;">${money(s.balance_due)}</div></div>
+						<div><div style="color:#64748b; font-size:11px;">${__("Supplier TDS")}</div><div style="font-weight:700;">${s.tds_applicable ? flt(s.tds_percentage) + "%" : __("Not applicable")}</div></div>
+					</div>
+				</div>`;
+
+			const d = new frappe.ui.Dialog({
+				title: __("Verify Taxes & Prepare Payment — {0}", [s.ref_number]),
+				fields: [
+					{ fieldname: "summary", fieldtype: "HTML", options: summary_html },
+					{
+						fieldname: "amount_due",
+						fieldtype: "Currency",
+						label: __("Amount Due Now ({0})", [s.currency]),
+						default: saved.amount_due != null ? flt(saved.amount_due, 2) : s.suggested_amount_due,
+						description: __("Advance if nothing has been paid yet, otherwise the remaining balance. Adjust for the instalment being paid."),
+						reqd: 1,
+					},
+					{
+						fieldname: "tds_percentage",
+						fieldtype: "Percent",
+						label: __("TDS %"),
+						default: s.tds_percentage,
+					},
+					{
+						fieldname: "tds_amount",
+						fieldtype: "Currency",
+						label: __("TDS Amount ({0})", [s.currency]),
+						default: saved.tds_amount != null ? flt(saved.tds_amount, 2) : s.suggested_tds_amount,
+					},
+					{ fieldname: "col_break", fieldtype: "Column Break" },
+					{
+						fieldname: "other_deductions",
+						fieldtype: "Currency",
+						label: __("Other Deductions ({0})", [s.currency]),
+						default: flt(saved.other_deductions, 2),
+					},
+					{
+						fieldname: "deduction_reason",
+						fieldtype: "Data",
+						label: __("Reason for Other Deductions"),
+						default: saved.deduction_reason || "",
+						depends_on: "eval:flt(doc.other_deductions) > 0",
+					},
+					{
+						fieldname: "net_payable",
+						fieldtype: "Currency",
+						label: __("Net Payable ({0})", [s.currency]),
+						read_only: 1,
+						bold: 1,
+					},
+					{ fieldname: "sec_remarks", fieldtype: "Section Break" },
+					{
+						fieldname: "remarks",
+						fieldtype: "Small Text",
+						label: __("Remarks (advance adjusted, TDS, deductions)"),
+						default: saved.remarks || "",
+						reqd: 1,
+					},
+				],
+				primary_action_label: __("Send to Accounts Manager"),
+				primary_action(values) {
+					const amount_due = flt(values.amount_due, 2);
+					const deductions = flt(values.tds_amount, 2) + flt(values.other_deductions, 2);
+					if (amount_due <= 0) {
+						frappe.msgprint(__("Amount due must be greater than zero."));
+						return;
+					}
+					if (amount_due > flt(s.balance_due, 2) + 0.01) {
+						frappe.msgprint(__("Amount due cannot exceed the remaining balance ({0}).", [money(s.balance_due)]));
+						return;
+					}
+					if (deductions > amount_due) {
+						frappe.msgprint(__("TDS and other deductions cannot exceed the amount due."));
+						return;
+					}
+					frappe
+						.call({
+							method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.clerk_verify_taxes_and_forward",
+							args: {
+								po_name: frm.doc.name,
+								remarks: values.remarks || "",
+								amount_due: amount_due,
+								tds_amount: flt(values.tds_amount, 2),
+								other_deductions: flt(values.other_deductions, 2),
+								deduction_reason: values.deduction_reason || "",
+							},
+							freeze: true,
+							freeze_message: __("Forwarding to Accounts Manager..."),
+						})
+						.then(() => {
+							d.hide();
+							frm.reload_doc();
+							frappe.show_alert({ message: __("Payment details prepared and forwarded to Accounts Manager."), indicator: "green" });
+						});
+				},
+			});
+
+			const update_net = () => {
+				d.set_value(
+					"net_payable",
+					Math.max(flt(d.get_value("amount_due"), 2) - flt(d.get_value("tds_amount"), 2) - flt(d.get_value("other_deductions"), 2), 0),
+				);
+			};
+			const update_tds_from_percent = () => {
+				d.set_value("tds_amount", flt((flt(d.get_value("amount_due"), 2) * flt(d.get_value("tds_percentage"))) / 100, 2));
+			};
+			d.fields_dict.amount_due.$input.on("change", () => {
+				update_tds_from_percent();
+				update_net();
+			});
+			d.fields_dict.tds_percentage.$input.on("change", () => {
+				update_tds_from_percent();
+				update_net();
+			});
+			d.fields_dict.tds_amount.$input.on("input change", update_net);
+			d.fields_dict.other_deductions.$input.on("input change", update_net);
+			d.show();
+			update_net();
+		},
+	});
+}
+
 function show_payment_entry_generator_dialog(frm) {
 	frappe.call({
 		method: "sarveksha_erp.payment_tracking.payment_generator.get_po_payment_summary_for_generator",
@@ -2833,8 +2987,17 @@ function show_payment_entry_generator_dialog(frm) {
 				} catch (e) {}
 			}
 
-			const default_target = mgr_details
-				? (has_advance && s.total_paid <= 0 && flt(mgr_details.amount) <= flt(s.advance_amount) ? "Advance Payment" : "Custom Partial Amount")
+			// Clerk's preparation: amount due (gross), TDS + other deductions; net should equal what the manager paid.
+			const prep = parse_clerk_payment_preparation(frm);
+			const prefilled_gross = prep ? flt(prep.amount_due, 2) : mgr_details ? flt(mgr_details.amount, 2) : null;
+			const prep_deduction_reason = prep
+				? [flt(prep.tds_amount) > 0 ? "TDS" : "", flt(prep.other_deductions) > 0 ? prep.deduction_reason || __("Other deductions") : ""]
+						.filter(Boolean)
+						.join(" + ")
+				: "";
+
+			const default_target = prefilled_gross !== null
+				? (has_advance && s.total_paid <= 0 && prefilled_gross <= flt(s.advance_amount) ? "Advance Payment" : "Custom Partial Amount")
 				: (has_advance && s.total_paid <= 0 ? "Advance Payment" : (s.schedule.length > 0 ? "Milestone / Scheduled Term" : "Full Outstanding Balance"));
 
 			const d = new frappe.ui.Dialog({
@@ -2845,6 +3008,11 @@ function show_payment_entry_generator_dialog(frm) {
 						fieldname: "sec_overview",
 						fieldtype: "HTML",
 						options: header_html,
+					},
+					{
+						fieldname: "clerk_preparation",
+						fieldtype: "HTML",
+						options: clerk_preparation_html(prep, s.currency),
 					},
 					{
 						fieldname: "sec_terms_amount",
@@ -2875,7 +3043,7 @@ function show_payment_entry_generator_dialog(frm) {
 						label: __("Scheduled Payable Amount ({0})", [s.currency]),
 						fieldtype: "Currency",
 						options: "currency",
-						default: mgr_details ? flt(mgr_details.amount, 2) : undefined,
+						default: prefilled_gross !== null ? prefilled_gross : undefined,
 						reqd: 1,
 					},
 					{
@@ -2887,13 +3055,14 @@ function show_payment_entry_generator_dialog(frm) {
 						fieldname: "deduction_reason",
 						label: __("Deduction Type / Reason"),
 						fieldtype: "Data",
+						default: prep_deduction_reason,
 					},
 					{
 						fieldname: "deduction_amount",
 						label: __("Deduction Amount ({0})", [s.currency]),
 						fieldtype: "Currency",
 						options: "currency",
-						default: 0,
+						default: prep ? flt(prep.total_deductions, 2) : 0,
 					},
 					{
 						fieldname: "deduction_account",
@@ -3004,7 +3173,7 @@ function show_payment_entry_generator_dialog(frm) {
 						}
 					}
 
-					frappe.call({
+					const create_payment_entry = () => frappe.call({
 						method: "sarveksha_erp.payment_tracking.payment_generator.generate_payment_entry_against_po",
 						args: {
 							po_name: s.po_name,
@@ -3035,6 +3204,19 @@ function show_payment_entry_generator_dialog(frm) {
 							}
 						},
 					});
+
+					const net = flt(amount - deduction_amount, 2);
+					if (mgr_details && Math.abs(net - flt(mgr_details.amount, 2)) > 0.01) {
+						frappe.confirm(
+							__("Final payment to vendor ({0}) does not match the amount the Accounts Manager paid ({1}). Create the Payment Entry anyway?", [
+								format_currency(net, s.currency),
+								format_currency(flt(mgr_details.amount, 2), s.currency),
+							]),
+							create_payment_entry,
+						);
+						return;
+					}
+					create_payment_entry();
 				},
 			});
 
@@ -3089,8 +3271,8 @@ function show_payment_entry_generator_dialog(frm) {
 			d.fields_dict.deduction_amount.$input.on("input change", update_net_payment_amount);
 			d.show();
 			update_net_payment_amount();
-			// Initialize amount unless pre-filled from Accounts Manager payment details
-			if (!mgr_details) {
+			// Initialize amount unless pre-filled from the clerk's preparation / manager's payment details
+			if (prefilled_gross === null) {
 				update_amount_for_target(d.get_value("payment_target"));
 			}
 			update_net_payment_amount();
