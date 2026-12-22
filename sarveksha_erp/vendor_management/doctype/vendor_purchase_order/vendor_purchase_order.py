@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
-from frappe.utils import flt, getdate, nowdate
+from frappe.utils import flt, fmt_money, getdate, nowdate
 
 
 class VendorPurchaseOrder(Document):
@@ -1375,12 +1375,39 @@ def _require_role(allowed_roles, error_msg):
 
 
 @frappe.whitelist()
-def clerk_verify_taxes_and_forward(po_name, remarks=None):
-    """Accounts Clerk verifies PO taxes (Internal or External, no supplier invoice required) and forwards to Accounts Manager."""
+def clerk_verify_taxes_and_forward(
+    po_name, remarks=None, amount_due=None, tds_amount=0, other_deductions=0, deduction_reason=None
+):
+    """Accounts Clerk verifies taxes, prepares the payment and forwards it to the Accounts Manager.
+
+    The clerk records the amount due now, TDS and any other deductions; the net payable is
+    recalculated here and stored on the PO so the manager pays exactly that and the
+    Payment Entry can later be prefilled without re-entering anything.
+    """
+    import json
+    from sarveksha_erp.payment_tracking.payment_generator import compute_clerk_breakdown
+
     _require_role({"Accounts Clerk", "System Manager"}, "Only an Accounts Clerk can verify taxes and forward to the Accounts Manager.")
     po = _check_post_approval_po(po_name)
     if po.payment_workflow_status not in (None, "", "Not Forwarded", "Pending Tax Verification"):
         frappe.throw(_("This Purchase Order is not awaiting tax verification."), frappe.ValidationError)
+
+    remarks = (remarks or "").strip()
+    if not remarks:
+        frappe.throw(_("Enter remarks describing the advance, TDS and deductions before forwarding."), frappe.ValidationError)
+
+    breakdown = compute_clerk_breakdown(amount_due, tds_amount, other_deductions)
+    deduction_reason = (deduction_reason or "").strip()
+    if breakdown["other_deductions"] and not deduction_reason:
+        frappe.throw(_("Enter a reason for the other deductions."), frappe.ValidationError)
+    breakdown.update(
+        {
+            "deduction_reason": deduction_reason,
+            "remarks": remarks,
+            "prepared_by": frappe.session.user,
+            "prepared_on": str(frappe.utils.now_datetime()),
+        }
+    )
 
     frappe.db.set_value(
         po.doctype,
@@ -1389,15 +1416,24 @@ def clerk_verify_taxes_and_forward(po_name, remarks=None):
             "payment_workflow_status": "Forwarded to Accounts Manager",
             "payment_forwarded_by": frappe.session.user,
             "payment_forwarded_on": frappe.utils.now_datetime(),
+            "clerk_payment_preparation": json.dumps(breakdown),
         },
         update_modified=True,
     )
-    msg = _("Taxes verified by Accounts Clerk and forwarded to Accounts Manager.")
-    if remarks and remarks.strip():
-        msg += f" — {remarks.strip()}"
+    currency = po.currency or "INR"
+    msg = _(
+        "Taxes verified by Accounts Clerk and forwarded to Accounts Manager. "
+        "Amount due: {0}; TDS: {1}; other deductions: {2}; net payable: {3}."
+    ).format(
+        fmt_money(breakdown["amount_due"], currency=currency),
+        fmt_money(breakdown["tds_amount"], currency=currency),
+        fmt_money(breakdown["other_deductions"], currency=currency),
+        fmt_money(breakdown["net_payable"], currency=currency),
+    )
+    msg += f" — {remarks}"
     po.add_comment("Comment", msg)
     from sarveksha_erp.notifications.payment_workflow_notifications import notify_taxes_verified
-    notify_taxes_verified(po, remarks=remarks)
+    notify_taxes_verified(po, remarks=remarks, breakdown=breakdown)
     po.notify_update()
     return {"name": po.name, "payment_workflow_status": "Forwarded to Accounts Manager"}
 
@@ -1461,6 +1497,19 @@ def manager_send_payment_details_to_clerk(po_name, payment_date, mode_of_payment
         frappe.throw(_("Payment date, mode of payment, bank account, and reference number are required."), frappe.ValidationError)
 
     import json
+    from sarveksha_erp.payment_tracking.payment_generator import get_saved_clerk_preparation
+
+    # The manager pays the clerk's net payable; a different amount needs an explanation.
+    prepared = get_saved_clerk_preparation(po)
+    prepared_net = flt((prepared or {}).get("net_payable"), 2)
+    if prepared and abs(amt - prepared_net) > 0.01 and not (notes or "").strip():
+        frappe.throw(
+            _("Amount paid ({0}) differs from the net payable prepared by the Accounts Clerk ({1}). Add a note explaining why.").format(
+                fmt_money(amt, currency=po.currency or "INR"), fmt_money(prepared_net, currency=po.currency or "INR")
+            ),
+            frappe.ValidationError,
+        )
+
     details = {
         "payment_date": str(payment_date),
         "mode_of_payment": mode_of_payment,
@@ -2034,15 +2083,24 @@ def get_supplier_payment_details(supplier):
     if not supplier:
         return {}
 
-    db_vals = frappe.db.get_value(
-        "Supplier",
-        supplier,
-        ["tax_id", "pan", "custom_bank_name", "custom_account_number", "custom_ifsc", "payment_terms", "country"]
-    )
+    # PAN lives in different columns per site ("pan" on hosted, absent locally); only
+    # select columns that exist so a missing one doesn't break vendor selection.
+    pan_field = next((f for f in ("pan", "custom_pan") if frappe.db.has_column("Supplier", f)), None)
+    fields = ["tax_id", "custom_bank_name", "custom_account_number", "custom_ifsc", "payment_terms", "country"]
+    if pan_field:
+        fields.append(pan_field)
+
+    db_vals = frappe.db.get_value("Supplier", supplier, fields, as_dict=True)
     if not db_vals:
         return {}
 
-    tax_id, pan, custom_bank_name, custom_account_number, custom_ifsc, payment_terms, sup_country = db_vals
+    tax_id = db_vals.tax_id
+    pan = db_vals.get(pan_field) if pan_field else None
+    custom_bank_name = db_vals.custom_bank_name
+    custom_account_number = db_vals.custom_account_number
+    custom_ifsc = db_vals.custom_ifsc
+    payment_terms = db_vals.payment_terms
+    sup_country = db_vals.country
 
     vendor_address_display = ""
     vendor_address_name = frappe.db.get_value(
