@@ -10,6 +10,10 @@ from frappe.model.mapper import get_mapped_doc
 from frappe.utils import flt, fmt_money, getdate, nowdate
 
 
+# Internal POs skip the PO Verifier and wait in this state for the PO Approver.
+INTERNAL_PENDING_APPROVAL = "Generated (Yet to be approved)"
+
+
 class VendorPurchaseOrder(Document):
 
     def validate(self):
@@ -450,9 +454,9 @@ class VendorPurchaseOrder(Document):
         if "PO Generator" in user_roles and not user_roles.intersection(admin_or_higher):
             previous = self.get_doc_before_save()
             old_state = (previous.workflow_state if previous else None) or "Draft"
-            if old_state in ["Generated (Yet to be Verified)", "Verified (Yet to be approved)", "Approved"]:
+            if old_state in ["Generated (Yet to be Verified)", INTERNAL_PENDING_APPROVAL, "Verified (Yet to be approved)", "Approved"]:
                 frappe.throw(
-                    _("PO Generator cannot modify a Purchase Order once generated and submitted for verification."),
+                    _("PO Generator cannot modify a Purchase Order once generated and submitted for review."),
                     frappe.PermissionError
                 )
 
@@ -477,7 +481,7 @@ class VendorPurchaseOrder(Document):
             "Approved",
         } and "PO Verifier" in user_roles:
             protected_roles.add("PO Verifier")
-        if old_state in {"Verified (Yet to be approved)", "Approved"} and "PO Approver" in user_roles:
+        if old_state in {"Verified (Yet to be approved)", INTERNAL_PENDING_APPROVAL, "Approved"} and "PO Approver" in user_roles:
             protected_roles.add("PO Approver")
 
         if not protected_roles:
@@ -544,7 +548,7 @@ class VendorPurchaseOrder(Document):
                     frappe.PermissionError,
                 )
             old_state = previous.workflow_state or "Draft"
-            if old_state in ["Draft", "Generated (Yet to be Verified)"]:
+            if old_state in ["Draft", "Generated (Yet to be Verified)", INTERNAL_PENDING_APPROVAL]:
                 frappe.throw(
                     _("Payment status can only be changed after the Purchase Order is verified."),
                     frappe.PermissionError
@@ -573,9 +577,9 @@ class VendorPurchaseOrder(Document):
 
         # Check approver_comments modification
         if self.has_value_changed("approver_comments"):
-            if old_state != "Verified (Yet to be approved)":
+            if old_state not in ("Verified (Yet to be approved)", INTERNAL_PENDING_APPROVAL):
                 frappe.throw(
-                    _("Approver comments can only be edited during the 'Verified (Yet to be approved)' stage."),
+                    _("Approver comments can only be edited while the Purchase Order is awaiting approval."),
                     frappe.PermissionError
                 )
 
@@ -636,6 +640,13 @@ class VendorPurchaseOrder(Document):
                 self.signatory = frappe.db.get_value("User", self.approved_by, "full_name") or self.approved_by
                 if not self.ref_number:
                     self.assign_ref_number()
+
+            # Internal PO: Approver returned it straight to the Generator
+            elif new_state == "Draft" and old_state == INTERNAL_PENDING_APPROVAL:
+                self.approved_by = frappe.session.user
+                self.approved_on = now
+                self.approver_status = "Returned to Generator"
+                self.revision = (self.revision or 0) + 1
 
             # Transition from Verified (Yet to be approved) back to Generated (Yet to be Verified) (Approver returned to Verifier)
             elif new_state == "Generated (Yet to be Verified)" and old_state == "Verified (Yet to be approved)":
@@ -1978,7 +1989,7 @@ def get_permission_query_conditions(user=None):
 
     # If user is a PO Approver and not a PO Generator, restrict view
     if "PO Approver" in user_roles and "PO Generator" not in user_roles:
-        return "(`tabVendor Purchase Order`.workflow_state in ('Verified (Yet to be approved)', 'Approved'))"
+        return "(`tabVendor Purchase Order`.workflow_state in ('Verified (Yet to be approved)', 'Generated (Yet to be approved)', 'Approved'))"
 
     # If user is a PO Verifier and not a PO Generator, restrict view
     if "PO Verifier" in user_roles and "PO Generator" not in user_roles:
@@ -2359,12 +2370,16 @@ def get_workflow_activity_history(docname):
                 action = "Generated PO (Forwarded for Verification)"
             elif new_s == "Verified (Yet to be approved)":
                 action = "Verified PO (Forwarded for Approval)"
+            elif new_s == INTERNAL_PENDING_APPROVAL:
+                action = "Generated Internal PO (Forwarded for Approval)"
             elif new_s == "Approved":
                 action = "Approved PO"
             elif "Draft" in new_s:
                 action = "Returned to Generator"
-                if not remarks and doc.verifier_comments:
-                    remarks = fmt_val(doc.verifier_comments)
+                returned_by_approver = old_s == INTERNAL_PENDING_APPROVAL
+                comments = doc.approver_comments if returned_by_approver else doc.verifier_comments
+                if not remarks and comments:
+                    remarks = fmt_val(comments)
             elif "Cancel" in new_s:
                 action = "Cancelled PO"
             else:
