@@ -540,12 +540,14 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			!frm.doc.__islocal &&
 			state !== "Cancelled" &&
 			is_accounts_clerk &&
-			["Not Forwarded", "Pending Tax Verification"].includes(pws)
+			// "Partially Paid": an instalment is settled and a balance remains, so the next one can start.
+			["Not Forwarded", "Pending Tax Verification", "Partially Paid"].includes(pws)
 		) {
-			frm.add_custom_button(__("Verify Taxes & Send Forward"), function () {
+			const clerk_btn_label = pws === "Partially Paid" ? __("Prepare Next Instalment") : __("Verify Taxes & Send Forward");
+			frm.add_custom_button(clerk_btn_label, function () {
 				show_clerk_payment_preparation_dialog(frm);
 			});
-			frm.change_custom_button_type(__("Verify Taxes & Send Forward"), null, "primary");
+			frm.change_custom_button_type(clerk_btn_label, null, "primary");
 
 			frm.add_custom_button(__("Send Back"), function () {
 				const d = new frappe.ui.Dialog({
@@ -2049,7 +2051,7 @@ function render_po_payment_progress(frm) {
 
 			const sub_paid =
 				pending > 0
-					? `${format_currency(cleared, s.currency)} cleared + ${format_currency(pending, s.currency)} pending`
+					? `${format_currency(cleared, s.currency)} cleared + ${format_currency(pending, s.currency)} pending approval`
 					: __("All recorded payments cleared");
 
 			const card = $(`
@@ -2824,14 +2826,40 @@ function show_clerk_payment_preparation_dialog(frm) {
 				</div>`;
 
 			const grand_total = flt(s.grand_total, 2);
-			const is_first_payment = Boolean(s.is_first_payment !== false && flt(s.total_paid, 2) <= 0);
+			// TDS is charged once on the PO total and stays open until it has actually been withheld on a Payment Entry.
+			const tds_outstanding = flt(s.tds_outstanding, 2);
+			const tds_open = !s.tds_already_settled && tds_outstanding > 0;
 			const initial_amount_due = saved.amount_due != null ? flt(saved.amount_due, 2) : flt(s.suggested_amount_due, 2);
 			const initial_payment_pct = grand_total > 0 ? flt((initial_amount_due / grand_total) * 100, 2) : 0;
-			const initial_tds_pct = is_first_payment
-				? (saved.tds_amount != null && grand_total > 0 ? flt((flt(saved.tds_amount, 2) / grand_total) * 100, 2) : flt(s.tds_percentage))
+			const initial_tds_amt = tds_open
+				? Math.min(saved.tds_amount != null ? flt(saved.tds_amount, 2) : flt(s.suggested_tds_amount, 2), tds_outstanding)
 				: 0;
-			const initial_tds_amt = is_first_payment ? flt((grand_total * initial_tds_pct) / 100, 2) : 0;
+			const initial_tds_pct = grand_total > 0 ? flt((initial_tds_amt / grand_total) * 100, 2) : 0;
+			const tds_description = tds_open && s.tds_manual
+				? __("No TDS % is set on this supplier. Enter TDS here if it applies; it is charged once and withheld in this payment.")
+				: tds_open
+				? flt(s.tds_deducted, 2) > 0
+					? __("{0} of {1} TDS already withheld; {2} still to withhold.", [money(s.tds_deducted), money(s.tds_total), money(tds_outstanding)])
+					: __("Calculated once on complete PO Grand Total ({0}): {1}. Withhold it in this payment.", [money(grand_total), money(tds_outstanding)])
+				: flt(s.tds_deducted, 2) > 0
+					? __("TDS of {0} already withheld (not recurring).", [money(s.tds_deducted)])
+					: __("TDS not applicable for this supplier.");
+			const balance_due_now = flt(s.balance_due, 2);
+			// Payment % is stored with 2 decimals, so recomputing the amount from it loses paise
+			// (e.g. 12,820 of 35,400 = 36.2147% -> 36.21% -> 12,818.34). Keep the exact suggested
+			// amount while the % is untouched, and snap to the remaining balance when the % only
+			// differs from it by rounding.
+			const amount_for_pct = (pct) => {
+				pct = flt(pct, 2);
+				if (pct === initial_payment_pct) return initial_amount_due;
+				const amount = flt((grand_total * pct) / 100, 2);
+				const tolerance = flt((grand_total * 0.005) / 100, 2) + 0.01;
+				if (balance_due_now > 0 && Math.abs(amount - balance_due_now) <= tolerance) return balance_due_now;
+				return amount;
+			};
 
+			// Starts true so onchange fired while defaults are applied (before `d` exists) is ignored.
+			let syncing = true;
 			const d = new frappe.ui.Dialog({
 				title: __("Verify Taxes & Prepare Payment — {0}", [s.ref_number]),
 				fields: [
@@ -2841,32 +2869,34 @@ function show_clerk_payment_preparation_dialog(frm) {
 						fieldtype: "Percent",
 						label: __("Payment %"),
 						default: initial_payment_pct,
-						description: __("Percentage of complete PO Grand Total ({0}).", [money(grand_total)]),
-						reqd: 1,
+						description: __("Percentage of complete PO Grand Total ({0}). Or enter the Amount Due directly.", [money(grand_total)]),
+						onchange: () => !syncing && on_pct_change(),
 					},
 					{
 						fieldname: "amount_due",
 						fieldtype: "Currency",
 						label: __("Amount Due Now ({0})", [s.currency]),
 						default: initial_amount_due,
-						read_only: 1,
+						reqd: 1,
+						description: __("Remaining balance: {0}", [money(balance_due_now)]),
+						onchange: () => !syncing && on_amount_change(),
 					},
 					{
 						fieldname: "tds_percentage",
 						fieldtype: "Percent",
 						label: __("TDS %"),
 						default: initial_tds_pct,
-						read_only: is_first_payment ? 0 : 1,
-						description: is_first_payment
-							? __("Calculated once on complete PO Grand Total ({0}) and settled in the first payment.", [money(grand_total)])
-							: __("TDS already settled in the first payment (not recurring)."),
+						read_only: tds_open ? 0 : 1,
+						onchange: () => !syncing && on_tds_pct_change(),
+						description: tds_description,
 					},
 					{
 						fieldname: "tds_amount",
 						fieldtype: "Currency",
 						label: __("TDS Amount ({0})", [s.currency]),
 						default: initial_tds_amt,
-						read_only: 1,
+						read_only: tds_open ? 0 : 1,
+						onchange: () => !syncing && on_tds_amount_change(),
 					},
 					{ fieldname: "col_break", fieldtype: "Column Break" },
 					{
@@ -2874,6 +2904,7 @@ function show_clerk_payment_preparation_dialog(frm) {
 						fieldtype: "Currency",
 						label: __("Other Deductions ({0})", [s.currency]),
 						default: flt(saved.other_deductions, 2),
+						onchange: () => !syncing && recalc_clerk_dialog(),
 					},
 					{
 						fieldname: "deduction_reason",
@@ -2900,11 +2931,15 @@ function show_clerk_payment_preparation_dialog(frm) {
 				],
 				primary_action_label: __("Send to Accounts Manager"),
 				primary_action(values) {
-					const amount_due = flt((grand_total * flt(values.payment_percentage)) / 100, 2);
-					const tds_amount = is_first_payment ? flt((grand_total * flt(values.tds_percentage)) / 100, 2) : 0;
+					const amount_due = flt(values.amount_due, 2);
+					const tds_amount = tds_open ? flt(values.tds_amount, 2) : 0;
+					if (tds_amount > tds_outstanding + 0.01) {
+						frappe.msgprint(__("TDS ({0}) cannot exceed the TDS still to withhold on this PO ({1}).", [money(tds_amount), money(tds_outstanding)]));
+						return;
+					}
 					const deductions = tds_amount + flt(values.other_deductions, 2);
 					if (amount_due <= 0) {
-						frappe.msgprint(__("Payment % must be greater than zero."));
+						frappe.msgprint(__("Enter a Payment % or an Amount Due greater than zero."));
 						return;
 					}
 					if (amount_due > flt(s.balance_due, 2) + 0.01) {
@@ -2937,21 +2972,55 @@ function show_clerk_payment_preparation_dialog(frm) {
 				},
 			});
 
+			// Payment % and Amount Due stay in sync both ways; Amount Due is what gets saved,
+			// so tiny remainders (e.g. 1.66 = 0.0047%) can still be entered exactly.
 			const recalc_clerk_dialog = () => {
-				const pay_pct = flt(d.get_value("payment_percentage"));
-				const tds_pct = is_first_payment ? flt(d.get_value("tds_percentage")) : 0;
-				const amount_due = flt((grand_total * pay_pct) / 100, 2);
-				const tds_amt = is_first_payment ? flt((grand_total * tds_pct) / 100, 2) : 0;
+				if (syncing) return;
+				const tds_amt = tds_open ? flt(d.get_value("tds_amount"), 2) : 0;
+				const amount_due = flt(d.get_value("amount_due"), 2);
 				const other = flt(d.get_value("other_deductions"), 2);
 				const net = Math.max(flt(amount_due - tds_amt - other, 2), 0);
-				d.set_value("amount_due", amount_due);
-				d.set_value("tds_amount", tds_amt);
-				d.set_value("net_payable", net);
+				syncing = true;
+				Promise.resolve(d.set_value("net_payable", net)).finally(() => (syncing = false));
 			};
-			d.fields_dict.payment_percentage.$input.on("input change", recalc_clerk_dialog);
-			d.fields_dict.tds_percentage.$input.on("input change", recalc_clerk_dialog);
-			d.fields_dict.other_deductions.$input.on("input change", recalc_clerk_dialog);
+			const on_pct_change = () => {
+				if (syncing) return;
+				syncing = true;
+				Promise.resolve(d.set_value("amount_due", amount_for_pct(d.get_value("payment_percentage")))).finally(() => {
+					syncing = false;
+					recalc_clerk_dialog();
+				});
+			};
+			const on_tds_pct_change = () => {
+				if (syncing) return;
+				const pct = flt(d.get_value("tds_percentage"), 2);
+				const amt = pct === initial_tds_pct ? initial_tds_amt : Math.min(flt((grand_total * pct) / 100, 2), tds_outstanding);
+				syncing = true;
+				Promise.resolve(d.set_value("tds_amount", amt)).finally(() => {
+					syncing = false;
+					recalc_clerk_dialog();
+				});
+			};
+			const on_tds_amount_change = () => {
+				if (syncing) return;
+				const amt = flt(d.get_value("tds_amount"), 2);
+				syncing = true;
+				Promise.resolve(d.set_value("tds_percentage", grand_total > 0 ? flt((amt / grand_total) * 100, 2) : 0)).finally(() => {
+					syncing = false;
+					recalc_clerk_dialog();
+				});
+			};
+			const on_amount_change = () => {
+				if (syncing) return;
+				const amount = flt(d.get_value("amount_due"), 2);
+				syncing = true;
+				Promise.resolve(d.set_value("payment_percentage", grand_total > 0 ? flt((amount / grand_total) * 100, 2) : 0)).finally(() => {
+					syncing = false;
+					recalc_clerk_dialog();
+				});
+			};
 			d.show();
+			syncing = false;
 			recalc_clerk_dialog();
 		},
 	});
@@ -3005,7 +3074,7 @@ function show_payment_entry_generator_dialog(frm) {
 						<div>
 							<span style="font-size:10px; color:#64748b;">Paid So Far:</span>
 							<div style="font-size:13px; font-weight:bold; color:#059669;">${s.formatted_total_paid}</div>
-							${s.draft_paid > 0 ? `<div style="font-size:9px; color:#d97706; font-weight:600;">(incl. ${s.formatted_draft_paid} pending)</div>` : ""}
+							${s.draft_paid > 0 ? `<div style="font-size:9px; color:#d97706; font-weight:600;">(incl. ${s.formatted_draft_paid} pending approval)</div>` : ""}
 						</div>
 						<div>
 							<span style="font-size:10px; color:#64748b;">Remaining Balance:</span>
@@ -3036,12 +3105,32 @@ function show_payment_entry_generator_dialog(frm) {
 
 			// Clerk's preparation: amount due (gross), TDS + other deductions; net should equal what the manager paid.
 			const prep = is_fresh_subsequent_payment ? null : parse_clerk_payment_preparation(frm);
-			const prefilled_gross = prep ? flt(prep.amount_due, 2) : mgr_details ? flt(mgr_details.amount, 2) : null;
 			const prep_deduction_reason = prep
 				? [flt(prep.tds_amount) > 0 ? "TDS" : "", flt(prep.other_deductions) > 0 ? prep.deduction_reason || __("Other deductions") : ""]
 					.filter(Boolean)
 					.join(" + ")
 				: "";
+			// Once the Accounts Manager has paid, the voucher is built from what was actually paid:
+			// paid to vendor (manager) + TDS/deductions (clerk) = gross amount settled on the PO.
+			// These figures are fetched and locked so the clerk only adds the accounting details.
+			const locked = Boolean(mgr_details && flt(mgr_details.amount, 2) > 0);
+			const locked_net = locked ? flt(mgr_details.amount, 2) : 0;
+			const locked_ded = locked && prep ? flt(prep.total_deductions, 2) : 0;
+			const locked_gross = flt(locked_net + locked_ded, 2);
+			const prefilled_gross = locked ? locked_gross : prep ? flt(prep.amount_due, 2) : null;
+			const money_pe = (v) => format_currency(flt(v, 2), s.currency);
+			const locked_note_html = !locked
+				? ""
+				: `<div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:10px 14px; margin:4px 0 10px; font-size:12.5px; color:#1e3a8a;">
+					<div style="font-weight:700; margin-bottom:4px;">${__("Built from the Accounts Manager's payment")}</div>
+					<div>${__("Paid to vendor")}: <b>${money_pe(locked_net)}</b>
+						${locked_ded > 0 ? ` + ${frappe.utils.escape_html(prep_deduction_reason || __("Deductions"))}: <b>${money_pe(locked_ded)}</b>` : ""}
+						= ${__("Gross settled on PO")}: <b>${money_pe(locked_gross)}</b></div>
+					<div style="margin-top:4px;">${__("PO balance after this entry")}: <b>${money_pe(Math.max(flt(s.balance_due, 2) - locked_gross, 0))}</b></div>
+					${prep && Math.abs(flt(prep.net_payable, 2) - locked_net) > 0.01
+						? `<div style="margin-top:4px; color:#92400e;">${__("Clerk had prepared a net payable of {0}; the manager paid {1}. The rest stays on the PO balance for the next instalment.", [money_pe(prep.net_payable), money_pe(locked_net)])}</div>`
+						: ""}
+				</div>`;
 
 			const default_target = prefilled_gross !== null
 				? (has_advance && s.total_paid <= 0 && prefilled_gross <= flt(s.advance_amount) ? "Advance Payment" : "Custom Partial Amount")
@@ -3060,6 +3149,11 @@ function show_payment_entry_generator_dialog(frm) {
 						fieldname: "clerk_preparation",
 						fieldtype: "HTML",
 						options: clerk_preparation_html(prep, s.currency),
+					},
+					{
+						fieldname: "locked_note",
+						fieldtype: "HTML",
+						options: locked_note_html,
 					},
 					{
 						fieldname: "sec_terms_amount",
@@ -3090,14 +3184,17 @@ function show_payment_entry_generator_dialog(frm) {
 						label: __("Payment % (of PO Total)"),
 						fieldtype: "Percent",
 						default: prefilled_gross !== null && flt(s.grand_total, 2) > 0 ? flt((prefilled_gross / flt(s.grand_total, 2)) * 100, 2) : 0,
+						read_only: locked ? 1 : 0,
 					},
 					{
 						fieldname: "payment_amount",
-						label: __("Scheduled Payable Amount ({0})", [s.currency]),
+						label: locked ? __("Gross Amount Settled on PO ({0})", [s.currency]) : __("Scheduled Payable Amount ({0})", [s.currency]),
 						fieldtype: "Currency",
 						options: "currency",
 						default: prefilled_gross !== null ? prefilled_gross : undefined,
 						reqd: 1,
+						read_only: locked ? 1 : 0,
+						description: locked ? __("Paid to vendor + TDS/deductions. This is what reduces the PO balance.") : "",
 					},
 					{
 						fieldname: "sec_deductions",
@@ -3109,12 +3206,14 @@ function show_payment_entry_generator_dialog(frm) {
 						label: __("Deduction Type / Reason"),
 						fieldtype: "Data",
 						default: prep_deduction_reason,
+						read_only: locked ? 1 : 0,
 					},
 					{
 						fieldname: "deduction_percentage",
 						label: __("Deduction / TDS % (of PO Total)"),
 						fieldtype: "Percent",
 						default: prep && flt(s.grand_total, 2) > 0 ? flt((flt(prep.total_deductions, 2) / flt(s.grand_total, 2)) * 100, 2) : 0,
+						read_only: locked ? 1 : 0,
 					},
 					{
 						fieldname: "deduction_amount",
@@ -3122,12 +3221,15 @@ function show_payment_entry_generator_dialog(frm) {
 						fieldtype: "Currency",
 						options: "currency",
 						default: prep ? flt(prep.total_deductions, 2) : 0,
+						read_only: locked ? 1 : 0,
+						description: locked && locked_ded > 0 ? __("Verified by the Accounts Clerk; withheld from the vendor in this entry.") : "",
 					},
 					{
 						fieldname: "deduction_account",
 						label: __("Deduction Account"),
 						fieldtype: "Link",
 						options: "Account",
+						reqd: locked && locked_ded > 0 ? 1 : 0,
 						get_query: function () {
 							return {
 								filters: {
@@ -3141,7 +3243,7 @@ function show_payment_entry_generator_dialog(frm) {
 					},
 					{
 						fieldname: "net_payment_amount",
-						label: __("Final Payment to Vendor ({0})", [s.currency]),
+						label: locked ? __("Paid to Vendor by Accounts Manager ({0})", [s.currency]) : __("Final Payment to Vendor ({0})", [s.currency]),
 						fieldtype: "Currency",
 						options: "currency",
 						read_only: 1,
@@ -3199,8 +3301,9 @@ function show_payment_entry_generator_dialog(frm) {
 				],
 				primary_action_label: __("Generate Payment Entry"),
 				primary_action: function (values) {
-					const amount = flt(values.payment_amount, 2);
-					const deduction_amount = flt(values.deduction_amount, 2);
+					const amount = locked ? locked_gross : flt(values.payment_amount, 2);
+					const deduction_amount = locked ? locked_ded : flt(values.deduction_amount, 2);
+					const deduction_reason = locked ? prep_deduction_reason : values.deduction_reason;
 					if (amount <= 0) {
 						frappe.msgprint(__("Please enter a valid payment amount greater than zero."));
 						return;
@@ -3213,12 +3316,20 @@ function show_payment_entry_generator_dialog(frm) {
 						frappe.msgprint(__("Deduction amount cannot exceed the scheduled payable amount."));
 						return;
 					}
-					if (deduction_amount > 0 && (!values.deduction_reason || !values.deduction_account)) {
+					if (deduction_amount > 0 && (!deduction_reason || !values.deduction_account)) {
 						frappe.msgprint(__("Enter a deduction type/reason and select a deduction account."));
 						return;
 					}
+					if (prep && flt(prep.tds_amount, 2) > 0 && (deduction_amount + 0.01 < flt(prep.tds_amount, 2) || !/TDS/i.test(deduction_reason || ""))) {
+						frappe.msgprint(__("The Accounts Clerk prepared TDS of {0} for this payment. Keep it in the deduction (reason must mention TDS) so it is withheld from the vendor.", [format_currency(prep.tds_amount, s.currency)]));
+						return;
+					}
 					if (amount > flt(s.balance_due + 0.01, 2)) {
-						frappe.msgprint(__("Payment amount ({0}) cannot exceed the remaining balance ({1}).", [amount, s.formatted_balance_due]));
+						frappe.msgprint(
+							locked
+								? __("Paid to vendor ({0}) + deductions ({1}) = {2}, which is more than the remaining PO balance ({3}). Send it back to the Accounts Manager to correct the paid amount.", [money_pe(locked_net), money_pe(locked_ded), money_pe(locked_gross), s.formatted_balance_due])
+								: __("Payment amount ({0}) cannot exceed the remaining balance ({1}).", [amount, s.formatted_balance_due])
+						);
 						return;
 					}
 
@@ -3246,7 +3357,7 @@ function show_payment_entry_generator_dialog(frm) {
 							payment_term: term_name,
 							milestone_row_id: milestone_row_id,
 							user_remarks: values.user_remarks,
-							deduction_reason: values.deduction_reason,
+							deduction_reason: deduction_reason,
 							deduction_amount: deduction_amount,
 							deduction_account: values.deduction_account,
 						},
@@ -3265,7 +3376,7 @@ function show_payment_entry_generator_dialog(frm) {
 					});
 
 					const net = flt(amount - deduction_amount, 2);
-					if (mgr_details && Math.abs(net - flt(mgr_details.amount, 2)) > 0.01) {
+					if (!locked && mgr_details && Math.abs(net - flt(mgr_details.amount, 2)) > 0.01) {
 						frappe.confirm(
 							__("Final payment to vendor ({0}) does not match the amount the Accounts Manager paid ({1}). Create the Payment Entry anyway?", [
 								format_currency(net, s.currency),
@@ -3280,6 +3391,7 @@ function show_payment_entry_generator_dialog(frm) {
 			});
 
 			function update_amount_for_target(target) {
+				if (locked) return; // amounts come from the manager's payment; the target only tags the voucher
 				if (target === "Advance Payment") {
 					const adv = flt(s.advance_amount, 2);
 					d.set_value("payment_amount", s.balance_due > 0 ? Math.min(adv, s.balance_due) : 0);
@@ -3310,7 +3422,7 @@ function show_payment_entry_generator_dialog(frm) {
 			d.fields_dict.selected_milestone.$input.on("change", function () {
 				const selected_str = d.get_value("selected_milestone");
 				const m = milestone_map[selected_str];
-				if (m) {
+				if (m && !locked) {
 					d.set_value("payment_amount", m.amount);
 					d.set_value("user_remarks", `Milestone Payment (${m.payment_term}) against PO ${s.ref_number}`);
 					update_net_payment_amount();
@@ -3359,11 +3471,29 @@ function show_payment_entry_generator_dialog(frm) {
 				update_net_payment_amount(null, ded);
 				pe_syncing = false;
 			};
-			d.fields_dict.payment_percentage.$input.on("input change", sync_payment_from_pct);
-			d.fields_dict.payment_amount.$input.on("input change", sync_pct_from_payment);
-			d.fields_dict.deduction_percentage.$input.on("input change", sync_deduction_from_pct);
-			d.fields_dict.deduction_amount.$input.on("input change", sync_pct_from_deduction);
+			// Read-only (locked) fields have no $input; only bind editable ones.
+			[
+				["payment_percentage", sync_payment_from_pct],
+				["payment_amount", sync_pct_from_payment],
+				["deduction_percentage", sync_deduction_from_pct],
+				["deduction_amount", sync_pct_from_deduction],
+			].forEach(([fieldname, handler]) => {
+				const control = d.fields_dict[fieldname];
+				if (control && control.$input) control.$input.on("input change", handler);
+			});
 			d.show();
+			if (locked && locked_ded > 0 && /TDS/i.test(prep_deduction_reason)) {
+				// Prefill the TDS payable account when the company has one.
+				frappe.db
+					.get_list("Account", {
+						filters: { company: s.company, is_group: 0, disabled: 0, root_type: "Liability", account_name: ["like", "%TDS%"] },
+						fields: ["name"],
+						limit: 1,
+					})
+					.then((rows) => {
+						if (rows && rows.length && !d.get_value("deduction_account")) d.set_value("deduction_account", rows[0].name);
+					});
+			}
 			// Initialize amount unless pre-filled from the clerk's preparation / manager's payment details
 			if (prefilled_gross === null) {
 				update_amount_for_target(d.get_value("payment_target"));
