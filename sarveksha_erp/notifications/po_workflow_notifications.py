@@ -89,6 +89,18 @@ def on_vpo_update(doc, method=None):
 		)
 		return
 
+	# 1b. Internal PO skips the Verifier: Draft -> Generated (Yet to be approved). Bell alert only.
+	if old_state == "Draft" and new_state == "Generated (Yet to be approved)":
+		notify_users(
+			recipients=get_users_by_role("PO Approver", company=company),
+			subject=_("Internal PO {0} Generated — Pending Approval").format(po_ref),
+			task_completed=_("Internal PO {0} has been generated and submitted by {1}.").format(po_ref, actor),
+			pending_action=_("Please review and approve this Internal PO."),
+			doctype="Vendor Purchase Order",
+			docname=doc.name,
+		)
+		return
+
 	# 2. PO Verified: Generated (Yet to be Verified) -> Verified (Yet to be approved)
 	if old_state == "Generated (Yet to be Verified)" and new_state == "Verified (Yet to be approved)":
 		default_recipients = get_users_by_role("PO Approver", company=company)
@@ -127,6 +139,22 @@ def on_vpo_update(doc, method=None):
 			subject=_("PO {0} Sent Back by Verifier").format(po_ref),
 			task_completed=_("PO {0} was sent back by Verifier {1}.").format(po_ref, actor),
 			pending_action=_("Review the send-back remarks, update the PO, and resubmit for verification."),
+			doctype="Vendor Purchase Order",
+			docname=doc.name,
+			reason=reason,
+		)
+		return
+
+	# 4b. Send-Back: Approver -> Generator (Internal PO, no Verifier involved)
+	if old_state == "Generated (Yet to be approved)" and new_state == "Draft":
+		reason = (doc.get("approver_comments") or "").strip() or _get_latest_comment(doc) or _(
+			"Sent back by Approver for revision."
+		)
+		notify_users(
+			recipients=_generator_recipients(doc),
+			subject=_("Internal PO {0} Sent Back by Approver").format(po_ref),
+			task_completed=_("Internal PO {0} was sent back by Approver {1}.").format(po_ref, actor),
+			pending_action=_("Review the send-back remarks, update the PO, and resubmit for approval."),
 			doctype="Vendor Purchase Order",
 			docname=doc.name,
 			reason=reason,

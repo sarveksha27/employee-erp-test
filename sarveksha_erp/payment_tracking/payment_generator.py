@@ -4,7 +4,7 @@
 import re
 import frappe
 from frappe import _
-from frappe.utils import flt, fmt_money, getdate, nowdate
+from frappe.utils import cint, flt, fmt_money, getdate, nowdate
 
 
 def calculate_net_payment_amount(payable_amount, deduction_amount):
@@ -20,6 +20,100 @@ def calculate_net_payment_amount(payable_amount, deduction_amount):
         )
 
     return flt(payable_amount - deduction_amount, 2)
+
+
+def compute_clerk_breakdown(amount_due, tds_amount=0, other_deductions=0):
+    """Validate the Accounts Clerk's payment preparation and return it with the net payable.
+
+    Net payable = amount due - TDS - other deductions; this is what the Accounts Manager pays.
+    """
+    amount_due = flt(amount_due, 2)
+    tds_amount = flt(tds_amount, 2)
+    other_deductions = flt(other_deductions, 2)
+
+    if amount_due <= 0:
+        frappe.throw(_("Amount due must be greater than zero."), frappe.ValidationError)
+    if tds_amount < 0 or other_deductions < 0:
+        frappe.throw(_("TDS and other deductions cannot be negative."), frappe.ValidationError)
+
+    total_deductions = flt(tds_amount + other_deductions, 2)
+    net_payable = calculate_net_payment_amount(amount_due, total_deductions)
+    return {
+        "amount_due": amount_due,
+        "tds_amount": tds_amount,
+        "other_deductions": other_deductions,
+        "total_deductions": total_deductions,
+        "net_payable": net_payable,
+    }
+
+
+def get_saved_clerk_preparation(po):
+    """Return the clerk's last saved payment preparation on the PO, or None."""
+    import json
+
+    raw = po.get("clerk_payment_preparation") if po else None
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+@frappe.whitelist()
+def get_clerk_payment_preparation(po_name):
+    """Figures the Accounts Clerk needs before forwarding a PO to the Accounts Manager.
+
+    Returns what is already paid (including any advance), the suggested amount due now,
+    TDS from the supplier's TDS settings, and the resulting net payable. A previously
+    saved preparation (e.g. after a send-back) is returned so the dialog can start from it.
+    """
+    roles = set(frappe.get_roles(frappe.session.user))
+    if frappe.session.user != "Administrator" and not roles.intersection({"Accounts Clerk", "System Manager"}):
+        frappe.throw(_("Only an Accounts Clerk can prepare payment details."), frappe.PermissionError)
+
+    summary = get_po_payment_summary_for_generator(po_name)
+    po = frappe.get_doc("Vendor Purchase Order", po_name)
+
+    total_paid = flt(summary.get("total_paid"), 2)
+    balance_due = flt(summary.get("balance_due"), 2)
+    advance_amount = flt(summary.get("advance_amount"), 2)
+
+    # Same rule the Accounts Manager's dialog used: advance first if nothing is paid yet.
+    if advance_amount > 0 and total_paid <= 0:
+        suggested_due = min(advance_amount, balance_due)
+    else:
+        suggested_due = balance_due
+
+    tds_applicable, tds_percentage = 0, 0.0
+    supplier_meta = frappe.get_meta("Supplier")
+    if summary.get("vendor") and supplier_meta.has_field("custom_tds_applicable"):
+        fields = ["custom_tds_applicable"]
+        if supplier_meta.has_field("custom_tds_percentage"):
+            fields.append("custom_tds_percentage")
+        vals = frappe.db.get_value("Supplier", summary["vendor"], fields, as_dict=True) or {}
+        tds_applicable = cint(vals.get("custom_tds_applicable"))
+        tds_percentage = flt(vals.get("custom_tds_percentage")) if tds_applicable else 0.0
+
+    suggested_tds = flt(suggested_due * tds_percentage / 100.0, 2)
+
+    return {
+        "po_name": summary["po_name"],
+        "ref_number": summary["ref_number"],
+        "vendor": summary["vendor"],
+        "currency": summary["currency"],
+        "grand_total": summary["grand_total"],
+        "total_paid": total_paid,
+        "advance_amount": advance_amount,
+        "advance_paid": min(total_paid, advance_amount) if advance_amount > 0 else 0.0,
+        "balance_due": balance_due,
+        "suggested_amount_due": flt(suggested_due, 2),
+        "tds_applicable": tds_applicable,
+        "tds_percentage": tds_percentage,
+        "suggested_tds_amount": suggested_tds,
+        "suggested_net_payable": flt(suggested_due - suggested_tds, 2),
+        "saved": get_saved_clerk_preparation(po),
+    }
 
 
 @frappe.whitelist()

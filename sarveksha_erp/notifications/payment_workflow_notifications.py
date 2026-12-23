@@ -107,12 +107,29 @@ def notify_po_ready_for_finance(po, reforwarded=False):
 	)
 
 
-def notify_taxes_verified(po, remarks=None):
-	"""Notify Accounts Manager(s) when Accounts Clerk verifies PO taxes & forwards."""
+def notify_taxes_verified(po, remarks=None, breakdown=None):
+	"""Notify Accounts Manager(s) when Accounts Clerk verifies PO taxes & forwards.
+
+	``breakdown`` is the clerk's payment preparation (amount due, TDS, other deductions,
+	net payable); when given, the figures are included so the manager can pay directly.
+	"""
 	po_ref = _po_label(po)
 	actor = _get_actor()
 	managers = get_users_by_role("Accounts Manager", company=po.get("company"))
 	task_msg = _("Taxes and deduction breakup for PO {0} verified by {1}.").format(po_ref, actor)
+	pending_msg = _("Review payable amount, deductions, and approve payment release.")
+	if breakdown:
+		currency = po.get("currency") or "INR"
+
+		def money(key):
+			return fmt_money(flt(breakdown.get(key)), currency=currency)
+
+		task_msg += " " + _(
+			"Amount due: {0}; TDS: {1}; other deductions: {2}; net payable: {3}."
+		).format(money("amount_due"), money("tds_amount"), money("other_deductions"), money("net_payable"))
+		pending_msg = _("Review the prepared details and pay the net payable of {0}, then send the transaction details to the Accounts Clerk.").format(
+			money("net_payable")
+		)
 	if remarks and str(remarks).strip():
 		task_msg += f" Remarks: {str(remarks).strip()}"
 
@@ -120,7 +137,7 @@ def notify_taxes_verified(po, remarks=None):
 		recipients=managers,
 		subject=_("PO {0} Taxes Verified — Pending Payment Approval").format(po_ref),
 		task_completed=task_msg,
-		pending_action=_("Review payable amount, deductions, and approve payment release."),
+		pending_action=pending_msg,
 		doctype="Vendor Purchase Order",
 		docname=po.name,
 	)
