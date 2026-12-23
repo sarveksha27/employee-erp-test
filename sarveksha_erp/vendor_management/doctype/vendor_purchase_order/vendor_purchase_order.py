@@ -1400,8 +1400,12 @@ def clerk_verify_taxes_and_forward(
 
     _require_role({"Accounts Clerk", "System Manager"}, "Only an Accounts Clerk can verify taxes and forward to the Accounts Manager.")
     po = _check_post_approval_po(po_name)
-    if po.payment_workflow_status not in (None, "", "Not Forwarded", "Pending Tax Verification"):
+    if po.payment_workflow_status not in (None, "", "Not Forwarded", "Pending Tax Verification", "Partially Paid"):
         frappe.throw(_("This Purchase Order is not awaiting tax verification."), frappe.ValidationError)
+
+    from sarveksha_erp.payment_tracking.payment_generator import get_po_payment_summary_for_generator
+    if flt(get_po_payment_summary_for_generator(po.name).get("total_paid"), 2) > 0 and flt(tds_amount, 2) > 0:
+        frappe.throw(_("TDS is calculated and settled in the first payment only (not recurring)."), frappe.ValidationError)
 
     remarks = (remarks or "").strip()
     if not remarks:
