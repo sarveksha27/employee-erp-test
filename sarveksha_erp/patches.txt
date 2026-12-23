@@ -1,2 +1,3 @@
 # One-time migration patches removed after deployment.
 sarveksha_erp.patches.v2_internal_po_direct_approval
+sarveksha_erp.patches.v3_clerk_self_approve_payment_entry
