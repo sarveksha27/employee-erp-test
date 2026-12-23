@@ -276,7 +276,7 @@ def get_po_watermark_text(doc) -> str | None:
 		return "DRAFT"
 	if state == "Generated (Yet to be Verified)":
 		return "NOT COMPLETED"
-	if state == "Verified (Yet to be approved)":
+	if state in ("Verified (Yet to be approved)", "Generated (Yet to be Approved)"):
 		return "NOT APPROVED"
 	if state == "Cancelled":
 		return "CANCELLED"

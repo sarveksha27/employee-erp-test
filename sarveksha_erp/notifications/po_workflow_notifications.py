@@ -89,8 +89,8 @@ def on_vpo_update(doc, method=None):
 		)
 		return
 
-	# 1b. Internal PO skips the Verifier: Draft -> Generated (Yet to be approved). Bell alert only.
-	if old_state == "Draft" and new_state == "Generated (Yet to be approved)":
+	# 1b. Internal PO skips the Verifier: Draft -> Generated (Yet to be Approved). Bell alert only.
+	if old_state == "Draft" and new_state == "Generated (Yet to be Approved)":
 		notify_users(
 			recipients=get_users_by_role("PO Approver", company=company),
 			subject=_("Internal PO {0} Generated — Pending Approval").format(po_ref),
@@ -146,7 +146,7 @@ def on_vpo_update(doc, method=None):
 		return
 
 	# 4b. Send-Back: Approver -> Generator (Internal PO, no Verifier involved)
-	if old_state == "Generated (Yet to be approved)" and new_state == "Draft":
+	if old_state == "Generated (Yet to be Approved)" and new_state == "Draft":
 		reason = (doc.get("approver_comments") or "").strip() or _get_latest_comment(doc) or _(
 			"Sent back by Approver for revision."
 		)
@@ -204,9 +204,9 @@ def on_vpo_submit(doc, method=None):
 	currency = doc.get("currency") or "INR"
 	grand_total_fmt = fmt_money(flt(doc.get("grand_total") or 0), currency=currency)
 
-	# Default locked recipients on approval: Verifier + Generator
+	# Default locked recipients on approval: Generator (plus Verifier for External POs only)
 	locked_recipients = []
-	if doc.get("verified_by"):
+	if doc.get("po_type") != "Internal PO" and doc.get("verified_by"):
 		locked_recipients.append(doc.get("verified_by"))
 	locked_recipients.extend(_generator_recipients(doc))
 

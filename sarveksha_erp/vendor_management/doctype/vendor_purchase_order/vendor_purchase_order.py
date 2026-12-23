@@ -11,7 +11,7 @@ from frappe.utils import flt, fmt_money, getdate, nowdate
 
 
 # Internal POs skip the PO Verifier and wait in this state for the PO Approver.
-INTERNAL_PENDING_APPROVAL = "Generated (Yet to be approved)"
+INTERNAL_PENDING_APPROVAL = "Generated (Yet to be Approved)"
 
 
 class VendorPurchaseOrder(Document):
@@ -1989,11 +1989,11 @@ def get_permission_query_conditions(user=None):
 
     # If user is a PO Approver and not a PO Generator, restrict view
     if "PO Approver" in user_roles and "PO Generator" not in user_roles:
-        return "(`tabVendor Purchase Order`.workflow_state in ('Verified (Yet to be approved)', 'Generated (Yet to be approved)', 'Approved'))"
+        return "(`tabVendor Purchase Order`.workflow_state in ('Verified (Yet to be approved)', 'Generated (Yet to be Approved)', 'Approved'))"
 
-    # If user is a PO Verifier and not a PO Generator, restrict view
+    # If user is a PO Verifier and not a PO Generator, restrict view (exclude Internal POs completely)
     if "PO Verifier" in user_roles and "PO Generator" not in user_roles:
-        return "(`tabVendor Purchase Order`.workflow_state in ('Generated (Yet to be Verified)', 'Verified (Yet to be approved)', 'Approved'))"
+        return "(`tabVendor Purchase Order`.workflow_state in ('Generated (Yet to be Verified)', 'Verified (Yet to be approved)', 'Approved') AND COALESCE(`tabVendor Purchase Order`.po_type, '') != 'Internal PO')"
 
     # Finance users (without Procurement or Admin roles) must see only Approved POs
     finance_roles = {"Accounts Clerk", "Accounts Manager", "Accounts User"}

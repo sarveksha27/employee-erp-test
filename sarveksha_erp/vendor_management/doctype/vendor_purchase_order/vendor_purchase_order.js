@@ -8,7 +8,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			Draft: "gray",
 			"Generated (Yet to be Verified)": "orange",
 			"Verified (Yet to be approved)": "blue",
-			"Generated (Yet to be approved)": "orange",
+			"Generated (Yet to be Approved)": "orange",
 			Approved: "green",
 			Cancelled: "red",
 		};
@@ -158,7 +158,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 					options: `<div class="text-muted small mb-2" style="padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;">
 						<strong>${__("Default Recipients (Locked)")}:</strong><br>
 						${__("Generator")}: <code>${frappe.utils.escape_html(generator)}</code><br>
-						${frm.doc.verified_by ? `${__("Verifier")}: <code>${frappe.utils.escape_html(verifier)}</code>` : ""}
+						${frm.doc.po_type !== "Internal PO" && frm.doc.verified_by ? `${__("Verifier")}: <code>${frappe.utils.escape_html(verifier)}</code>` : ""}
 					</div>`,
 				});
 			}
@@ -316,6 +316,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 		// Clear existing custom buttons first
 		frm.clear_custom_buttons();
 
+		const is_internal_po = (frm.doc.po_type || "") === "Internal PO";
 		if (frm.doc.docstatus === 0) {
 			if (state === "Draft" && (user_roles.includes("PO Generator") || is_admin)) {
 				frm.add_custom_button(__("Send Forward"), function () {
@@ -323,6 +324,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				});
 				frm.change_custom_button_type(__("Send Forward"), null, "primary");
 			} else if (
+				!is_internal_po &&
 				state === "Generated (Yet to be Verified)" &&
 				(user_roles.includes("PO Verifier") || is_admin)
 			) {
@@ -339,6 +341,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				});
 				frm.change_custom_button_type(__("Send Back"), null, "danger");
 			} else if (
+				!is_internal_po &&
 				state === "Verified (Yet to be approved)" &&
 				(user_roles.includes("PO Approver") || is_admin)
 			) {
@@ -352,8 +355,9 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				});
 				frm.change_custom_button_type(__("Send Back"), null, "danger");
 			} else if (
-				// Internal PO: skips the Verifier; Approver approves or returns it to the Generator
-				state === "Generated (Yet to be approved)" &&
+				// Internal PO workflow: Draft -> Generated (Yet to be Approved) -> Approved (no Verifier)
+				is_internal_po &&
+				state === "Generated (Yet to be Approved)" &&
 				(user_roles.includes("PO Approver") || is_admin)
 			) {
 				frm.add_custom_button(__("Send Forward"), function () {
@@ -1791,7 +1795,7 @@ function setup_verification_approval_panel(frm) {
 	} else if (state === "Generated (Yet to be Verified)" && user_roles.includes("PO Verifier")) {
 		can_edit = true;
 	} else if (
-		["Verified (Yet to be approved)", "Generated (Yet to be approved)"].includes(state) &&
+		["Verified (Yet to be approved)", "Generated (Yet to be Approved)"].includes(state) &&
 		user_roles.includes("PO Approver")
 	) {
 		can_edit = true;
@@ -1813,7 +1817,7 @@ function setup_verification_approval_panel(frm) {
 
 	// 3. Approver comments: ONLY editable during 'Verified (Yet to be approved)' stage by authorized approvers
 	if (
-		["Verified (Yet to be approved)", "Generated (Yet to be approved)"].includes(state) &&
+		["Verified (Yet to be approved)", "Generated (Yet to be Approved)"].includes(state) &&
 		has_approver_role &&
 		can_edit
 	) {
@@ -1871,7 +1875,7 @@ function apply_dynamic_field_locks(frm) {
 			is_reviewer_locked = true;
 		}
 		if (
-			["Verified (Yet to be approved)", "Generated (Yet to be approved)", "Approved"].includes(state) &&
+			["Verified (Yet to be approved)", "Generated (Yet to be Approved)", "Approved"].includes(state) &&
 			user_roles.includes("PO Approver")
 		) {
 			is_reviewer_locked = true;
@@ -1973,7 +1977,7 @@ function toggle_payment_section(frm) {
 	// and only by authorized accounts/admin roles.
 	// In Draft or Generated (Yet to be Verified) stages, it is strictly read-only and greyed out.
 	const is_allowed =
-		!["Draft", "Generated (Yet to be Verified)", "Generated (Yet to be approved)"].includes(state) &&
+		!["Draft", "Generated (Yet to be Verified)", "Generated (Yet to be Approved)"].includes(state) &&
 		has_accounts_or_admin;
 
 	const target_fields = [
