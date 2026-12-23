@@ -8,6 +8,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			Draft: "gray",
 			"Generated (Yet to be Verified)": "orange",
 			"Verified (Yet to be approved)": "blue",
+			"Generated (Yet to be approved)": "orange",
 			Approved: "green",
 			Cancelled: "red",
 		};
@@ -157,7 +158,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 					options: `<div class="text-muted small mb-2" style="padding:8px 10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;">
 						<strong>${__("Default Recipients (Locked)")}:</strong><br>
 						${__("Generator")}: <code>${frappe.utils.escape_html(generator)}</code><br>
-						${__("Verifier")}: <code>${frappe.utils.escape_html(verifier)}</code>
+						${frm.doc.verified_by ? `${__("Verifier")}: <code>${frappe.utils.escape_html(verifier)}</code>` : ""}
 					</div>`,
 				});
 			}
@@ -348,6 +349,20 @@ frappe.ui.form.on("Vendor Purchase Order", {
 
 				frm.add_custom_button(__("Send Back"), function () {
 					prompt_send_back(__("Verifier"), "approver_comments");
+				});
+				frm.change_custom_button_type(__("Send Back"), null, "danger");
+			} else if (
+				// Internal PO: skips the Verifier; Approver approves or returns it to the Generator
+				state === "Generated (Yet to be approved)" &&
+				(user_roles.includes("PO Approver") || is_admin)
+			) {
+				frm.add_custom_button(__("Send Forward"), function () {
+					apply_action("Approve");
+				});
+				frm.change_custom_button_type(__("Send Forward"), null, "primary");
+
+				frm.add_custom_button(__("Send Back"), function () {
+					prompt_send_back(__("Generator"), "approver_comments");
 				});
 				frm.change_custom_button_type(__("Send Back"), null, "danger");
 			}
@@ -1775,7 +1790,10 @@ function setup_verification_approval_panel(frm) {
 		can_edit = true;
 	} else if (state === "Generated (Yet to be Verified)" && user_roles.includes("PO Verifier")) {
 		can_edit = true;
-	} else if (state === "Verified (Yet to be approved)" && user_roles.includes("PO Approver")) {
+	} else if (
+		["Verified (Yet to be approved)", "Generated (Yet to be approved)"].includes(state) &&
+		user_roles.includes("PO Approver")
+	) {
 		can_edit = true;
 	}
 
@@ -1794,7 +1812,11 @@ function setup_verification_approval_panel(frm) {
 	}
 
 	// 3. Approver comments: ONLY editable during 'Verified (Yet to be approved)' stage by authorized approvers
-	if (state === "Verified (Yet to be approved)" && has_approver_role && can_edit) {
+	if (
+		["Verified (Yet to be approved)", "Generated (Yet to be approved)"].includes(state) &&
+		has_approver_role &&
+		can_edit
+	) {
 		frm.set_df_property("approver_comments", "read_only", 0);
 	} else {
 		frm.set_df_property("approver_comments", "read_only", 1);
@@ -1849,7 +1871,7 @@ function apply_dynamic_field_locks(frm) {
 			is_reviewer_locked = true;
 		}
 		if (
-			["Verified (Yet to be approved)", "Approved"].includes(state) &&
+			["Verified (Yet to be approved)", "Generated (Yet to be approved)", "Approved"].includes(state) &&
 			user_roles.includes("PO Approver")
 		) {
 			is_reviewer_locked = true;
@@ -1951,7 +1973,8 @@ function toggle_payment_section(frm) {
 	// and only by authorized accounts/admin roles.
 	// In Draft or Generated (Yet to be Verified) stages, it is strictly read-only and greyed out.
 	const is_allowed =
-		state !== "Draft" && state !== "Generated (Yet to be Verified)" && has_accounts_or_admin;
+		!["Draft", "Generated (Yet to be Verified)", "Generated (Yet to be approved)"].includes(state) &&
+		has_accounts_or_admin;
 
 	const target_fields = [
 		"advance_paid",
