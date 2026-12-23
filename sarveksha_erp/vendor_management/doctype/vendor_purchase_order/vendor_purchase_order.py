@@ -1282,7 +1282,9 @@ def calculate_vendor_po_payment_rollup(is_forwarded, invoices, current_status=No
         payment_workflow_status = "Paid"
     elif paid_amount > 0:
         payment_status = "Partially Paid"
-        payment_workflow_status = "Partially Paid"
+        # Keep an instalment that is mid-cycle (with the clerk/manager) instead of resetting it.
+        in_progress = ("Pending Tax Verification", "Returned by Accounts Clerk", "Forwarded to Accounts Manager")
+        payment_workflow_status = current_status if current_status in in_progress else "Partially Paid"
     elif submitted_invoices:
         payment_status = "Pending"
         payment_workflow_status = "Billed"
@@ -1404,8 +1406,23 @@ def clerk_verify_taxes_and_forward(
         frappe.throw(_("This Purchase Order is not awaiting tax verification."), frappe.ValidationError)
 
     from sarveksha_erp.payment_tracking.payment_generator import get_po_payment_summary_for_generator
-    if flt(get_po_payment_summary_for_generator(po.name).get("total_paid"), 2) > 0 and flt(tds_amount, 2) > 0:
-        frappe.throw(_("TDS is calculated and settled in the first payment only (not recurring)."), frappe.ValidationError)
+    payment_summary = get_po_payment_summary_for_generator(po.name)
+    # Next instalment: the previous instalment's Payment Entry must be approved (submitted) first.
+    if po.payment_workflow_status == "Partially Paid" and flt(payment_summary.get("draft_paid"), 2) > 0:
+        frappe.throw(
+            _("The previous instalment's Payment Entry is still awaiting approval. Approve it before preparing the next instalment."),
+            frappe.ValidationError,
+        )
+    from sarveksha_erp.payment_tracking.payment_generator import get_po_tds_position
+    tds_outstanding = get_po_tds_position(po.name)["tds_outstanding"]
+    if flt(tds_amount, 2) > tds_outstanding + 0.01:
+        frappe.throw(
+            _("TDS entered ({0}) is more than the TDS still to be withheld on this PO ({1}). TDS is charged once on the PO total, not on every instalment.").format(
+                frappe.format_value(flt(tds_amount, 2), {"fieldtype": "Currency"}),
+                frappe.format_value(tds_outstanding, {"fieldtype": "Currency"}),
+            ),
+            frappe.ValidationError,
+        )
 
     remarks = (remarks or "").strip()
     if not remarks:

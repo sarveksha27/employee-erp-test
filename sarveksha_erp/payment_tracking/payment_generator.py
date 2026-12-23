@@ -60,6 +60,64 @@ def get_saved_clerk_preparation(po):
         return None
 
 
+def get_po_tds_deducted(po_name):
+    """TDS actually withheld on this PO's (non-cancelled) Payment Entries.
+
+    TDS is recorded on the Payment Entry as a "Deduct" row in its taxes table whose
+    description carries "TDS" (the generator fills it from the clerk's preparation).
+    """
+    link_columns = [c for c in ("vendor_purchase_order", "custom_vendor_purchase_order") if frappe.db.has_column("Payment Entry", c)]
+    if not link_columns:
+        return 0.0
+    link_filter = " OR ".join(f"pe.`{c}` = %(po)s" for c in link_columns)
+    total = frappe.db.sql(
+        f"""
+        SELECT COALESCE(SUM(t.base_tax_amount), 0)
+        FROM `tabAdvance Taxes and Charges` t
+        JOIN `tabPayment Entry` pe ON pe.name = t.parent AND t.parenttype = 'Payment Entry'
+        WHERE pe.docstatus != 2
+          AND t.add_deduct_tax = 'Deduct'
+          AND UPPER(COALESCE(t.description, '')) LIKE '%%TDS%%'
+          AND ({link_filter})
+        """,
+        {"po": po_name},
+    )[0][0]
+    return flt(total, 2)
+
+
+def get_po_tds_position(po_name, grand_total=None, vendor=None):
+    """Full TDS due on the PO (once, on its grand total), what is already withheld, and what remains."""
+    if grand_total is None or vendor is None:
+        grand_total, vendor = frappe.db.get_value("Vendor Purchase Order", po_name, ["grand_total", "vendor"])
+    tds_applicable, tds_percentage = 0, 0.0
+    supplier_meta = frappe.get_meta("Supplier")
+    if vendor and supplier_meta.has_field("custom_tds_applicable"):
+        fields = ["custom_tds_applicable"]
+        if supplier_meta.has_field("custom_tds_percentage"):
+            fields.append("custom_tds_percentage")
+        vals = frappe.db.get_value("Supplier", vendor, fields, as_dict=True) or {}
+        tds_applicable = cint(vals.get("custom_tds_applicable"))
+        tds_percentage = flt(vals.get("custom_tds_percentage")) if tds_applicable else 0.0
+    tds_deducted = get_po_tds_deducted(po_name)
+    if tds_applicable and tds_percentage > 0:
+        tds_total = flt(flt(grand_total) * tds_percentage / 100.0, 2)
+        tds_outstanding = flt(max(tds_total - tds_deducted, 0.0), 2)
+        manual = False
+    else:
+        # No TDS % on the supplier: the clerk may enter TDS by hand, once, until some is withheld.
+        tds_total = tds_deducted
+        tds_outstanding = flt(grand_total, 2) if tds_deducted <= 0 else 0.0
+        manual = True
+    return {
+        "tds_applicable": tds_applicable,
+        "tds_percentage": tds_percentage,
+        "tds_manual": manual,
+        "tds_total": tds_total,
+        "tds_deducted": tds_deducted,
+        "tds_outstanding": tds_outstanding,
+    }
+
+
 @frappe.whitelist()
 def get_clerk_payment_preparation(po_name):
     """Figures the Accounts Clerk needs before forwarding a PO to the Accounts Manager.
@@ -87,19 +145,13 @@ def get_clerk_payment_preparation(po_name):
     else:
         suggested_due = balance_due
 
-    tds_applicable, tds_percentage = 0, 0.0
-    if is_first_payment:
-        supplier_meta = frappe.get_meta("Supplier")
-        if summary.get("vendor") and supplier_meta.has_field("custom_tds_applicable"):
-            fields = ["custom_tds_applicable"]
-            if supplier_meta.has_field("custom_tds_percentage"):
-                fields.append("custom_tds_percentage")
-            vals = frappe.db.get_value("Supplier", summary["vendor"], fields, as_dict=True) or {}
-            tds_applicable = cint(vals.get("custom_tds_applicable"))
-            tds_percentage = flt(vals.get("custom_tds_percentage")) if tds_applicable else 0.0
-
-    # TDS is calculated once against the complete PO Grand Total on the first payment only (not recurring).
-    suggested_tds = flt(grand_total * tds_percentage / 100.0, 2) if is_first_payment else 0.0
+    # TDS is calculated once against the complete PO Grand Total (not recurring). It is "settled"
+    # only once it has actually been withheld on a Payment Entry; until then the outstanding
+    # TDS is suggested on the next instalment (capped at that instalment's amount).
+    tds = get_po_tds_position(po_name, grand_total, summary.get("vendor"))
+    tds_applicable, tds_percentage = tds["tds_applicable"], tds["tds_percentage"]
+    tds_pending = tds["tds_outstanding"] > 0.01
+    suggested_tds = flt(min(tds["tds_outstanding"], suggested_due), 2) if tds_pending and not tds["tds_manual"] else 0.0
     suggested_payment_pct = flt((suggested_due / grand_total) * 100.0, 2) if grand_total > 0 else 0.0
 
     # Only reuse a saved preparation when awaiting rework/forwarding; never carry over a settled instalment's TDS.
@@ -120,7 +172,11 @@ def get_clerk_payment_preparation(po_name):
         "advance_paid": min(total_paid, advance_amount) if advance_amount > 0 else 0.0,
         "balance_due": balance_due,
         "is_first_payment": is_first_payment,
-        "tds_already_settled": not is_first_payment,
+        "tds_already_settled": not tds_pending,
+        "tds_total": tds["tds_total"],
+        "tds_deducted": tds["tds_deducted"],
+        "tds_outstanding": tds["tds_outstanding"],
+        "tds_manual": tds["tds_manual"],
         "suggested_payment_percentage": suggested_payment_pct,
         "suggested_amount_due": flt(suggested_due, 2),
         "tds_applicable": tds_applicable,
@@ -457,6 +513,19 @@ def generate_payment_entry_against_po(
             _("A deduction reason and account are required when a deduction is entered."),
             frappe.ValidationError,
         )
+
+    # TDS the Accounts Clerk prepared for this instalment must be withheld on the Payment Entry;
+    # otherwise the vendor is paid gross and the TDS is lost for every later instalment.
+    if (po.get("payment_workflow_status") or "") in ("Forwarded to Accounts Manager", "Payment Details Sent to Clerk"):
+        prep = get_saved_clerk_preparation(po) or {}
+        prepared_tds = flt(prep.get("tds_amount"), 2)
+        if prepared_tds > 0 and (deduction_amount + 0.01 < prepared_tds or "TDS" not in deduction_reason.upper()):
+            frappe.throw(
+                _("The Accounts Clerk prepared TDS of {0} for this payment. Keep it in the deduction (reason must mention TDS) so it is withheld from the vendor.").format(
+                    fmt_money(prepared_tds, currency=po.currency or "INR")
+                ),
+                frappe.ValidationError,
+            )
 
     currency = po.currency or "INR"
     now_d = getdate(nowdate())

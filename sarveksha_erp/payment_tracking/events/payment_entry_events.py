@@ -224,6 +224,15 @@ def attach_payment_proof_to_po(po, doc, pdf_bytes: bytes):
     file_doc.insert(ignore_permissions=True)
 
 
+# Stages of an instalment before the manager's payment is recorded as a Payment Entry. A PE change
+# for an earlier instalment must not reset these back to "Partially Paid".
+INSTALMENT_IN_PROGRESS_STATES = (
+    "Pending Tax Verification",
+    "Returned by Accounts Clerk",
+    "Forwarded to Accounts Manager",
+)
+
+
 def recalculate_po_payment_status(po_name: str):
     """
     Recalculates all financial rollup metrics and synchronizes status on the Vendor Purchase Order.
@@ -385,7 +394,9 @@ def recalculate_po_payment_status(po_name: str):
         tracking_status = "Partially Paid"
         is_pure_advance = flt(getattr(po, "advance_amount", 0)) >= total_payments and not has_submitted_invoice
         rollup["payment_status"] = "Advance Paid" if is_pure_advance else "Partially Paid"
-        rollup["payment_workflow_status"] = "Partially Paid"
+        # Keep an instalment that is mid-cycle (with the clerk/manager) instead of resetting it.
+        current_pws = getattr(po, "payment_workflow_status", None)
+        rollup["payment_workflow_status"] = current_pws if current_pws in INSTALMENT_IN_PROGRESS_STATES else "Partially Paid"
         rollup["payment_fully_paid"] = 0
         rollup["payment_partially_paid"] = 1
         rollup["payment_pending"] = 0
