@@ -78,41 +78,56 @@ def get_clerk_payment_preparation(po_name):
     total_paid = flt(summary.get("total_paid"), 2)
     balance_due = flt(summary.get("balance_due"), 2)
     advance_amount = flt(summary.get("advance_amount"), 2)
+    grand_total = flt(summary.get("grand_total"), 2)
+    is_first_payment = total_paid <= 0
 
     # Same rule the Accounts Manager's dialog used: advance first if nothing is paid yet.
-    if advance_amount > 0 and total_paid <= 0:
+    if advance_amount > 0 and is_first_payment:
         suggested_due = min(advance_amount, balance_due)
     else:
         suggested_due = balance_due
 
     tds_applicable, tds_percentage = 0, 0.0
-    supplier_meta = frappe.get_meta("Supplier")
-    if summary.get("vendor") and supplier_meta.has_field("custom_tds_applicable"):
-        fields = ["custom_tds_applicable"]
-        if supplier_meta.has_field("custom_tds_percentage"):
-            fields.append("custom_tds_percentage")
-        vals = frappe.db.get_value("Supplier", summary["vendor"], fields, as_dict=True) or {}
-        tds_applicable = cint(vals.get("custom_tds_applicable"))
-        tds_percentage = flt(vals.get("custom_tds_percentage")) if tds_applicable else 0.0
+    if is_first_payment:
+        supplier_meta = frappe.get_meta("Supplier")
+        if summary.get("vendor") and supplier_meta.has_field("custom_tds_applicable"):
+            fields = ["custom_tds_applicable"]
+            if supplier_meta.has_field("custom_tds_percentage"):
+                fields.append("custom_tds_percentage")
+            vals = frappe.db.get_value("Supplier", summary["vendor"], fields, as_dict=True) or {}
+            tds_applicable = cint(vals.get("custom_tds_applicable"))
+            tds_percentage = flt(vals.get("custom_tds_percentage")) if tds_applicable else 0.0
 
-    suggested_tds = flt(suggested_due * tds_percentage / 100.0, 2)
+    # TDS is calculated once against the complete PO Grand Total on the first payment only (not recurring).
+    suggested_tds = flt(grand_total * tds_percentage / 100.0, 2) if is_first_payment else 0.0
+    suggested_payment_pct = flt((suggested_due / grand_total) * 100.0, 2) if grand_total > 0 else 0.0
+
+    # Only reuse a saved preparation when awaiting rework/forwarding; never carry over a settled instalment's TDS.
+    pws = (po.get("payment_workflow_status") or "").strip()
+    reuse_saved = pws in ("Pending Tax Verification", "Forwarded to Accounts Manager", "Payment Details Sent to Clerk") or (
+        is_first_payment and pws in ("", "Not Forwarded")
+    )
+    saved_prep = get_saved_clerk_preparation(po) if reuse_saved else None
 
     return {
         "po_name": summary["po_name"],
         "ref_number": summary["ref_number"],
         "vendor": summary["vendor"],
         "currency": summary["currency"],
-        "grand_total": summary["grand_total"],
+        "grand_total": grand_total,
         "total_paid": total_paid,
         "advance_amount": advance_amount,
         "advance_paid": min(total_paid, advance_amount) if advance_amount > 0 else 0.0,
         "balance_due": balance_due,
+        "is_first_payment": is_first_payment,
+        "tds_already_settled": not is_first_payment,
+        "suggested_payment_percentage": suggested_payment_pct,
         "suggested_amount_due": flt(suggested_due, 2),
         "tds_applicable": tds_applicable,
         "tds_percentage": tds_percentage,
         "suggested_tds_amount": suggested_tds,
-        "suggested_net_payable": flt(suggested_due - suggested_tds, 2),
-        "saved": get_saved_clerk_preparation(po),
+        "suggested_net_payable": flt(max(suggested_due - suggested_tds, 0.0), 2),
+        "saved": saved_prep,
     }
 
 

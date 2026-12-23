@@ -46,8 +46,8 @@ frappe.ui.form.on("Vendor Purchase Order", {
 				$form_top.prepend(`
 					<div id="po-cancelled-banner" style="margin:0 0 12px 0; padding:10px 14px; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:6px; color:#991b1b; font-size:12.5px; font-weight:600;">
 						${__("Cancelled Purchase Order — Reason: {0}", [
-							frappe.utils.escape_html(cancel_reason || __("No reason recorded.")),
-						])}
+					frappe.utils.escape_html(cancel_reason || __("No reason recorded.")),
+				])}
 					</div>
 				`);
 			}
@@ -480,7 +480,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			const border = is_int ? "#c7d2fe" : "#cbd5e1";
 			const color = is_int ? "#3730a3" : "#334155";
 			$form_top_all.prepend(`
-				<div id="po-type-tag-banner" style="margin:0 0 8px 0; display:inline-block; padding:4px 12px; background:${bg}; border:1px solid ${border}; border-radius:999px; color:${color}; font-size:12px; font-weight:600;">
+				<div id="po-type-tag-banner" style="margin:12px 16px 8px 16px; display:inline-block; padding:4px 12px; background:${bg}; border:1px solid ${border}; border-radius:999px; color:${color}; font-size:12px; font-weight:600;">
 					${frappe.utils.escape_html(frm.doc.po_type)}
 				</div>
 			`);
@@ -491,29 +491,29 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			$form_top.find("#po-finance-flow-banner").remove();
 			if (pws === "Returned by Accounts Clerk") {
 				$form_top.prepend(`
-					<div id="po-finance-flow-banner" style="margin:0 0 12px 0; padding:10px 14px; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:6px; color:#991b1b; font-size:12.5px; font-weight:600;">
+					<div id="po-finance-flow-banner" style="margin:12px 16px 12px 16px; padding:12px 16px; background:#fef2f2; border:1px solid #fecaca; border-left:4px solid #dc2626; border-radius:6px; color:#991b1b; font-size:12.5px; font-weight:600;">
 						${__("Returned by Accounts Clerk — Remarks: {0}", [
-							frappe.utils.escape_html(frm.doc.verifier_comments || __("Check timeline comments.")),
-						])}
+					frappe.utils.escape_html(frm.doc.verifier_comments || __("Check timeline comments.")),
+				])}
 					</div>
 				`);
 			} else if (pws === "Payment Details Sent to Clerk" && frm.doc.manager_payment_details) {
 				try {
 					const pd = JSON.parse(frm.doc.manager_payment_details);
 					$form_top.prepend(`
-						<div id="po-finance-flow-banner" style="margin:0 0 12px 0; padding:10px 14px; background:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #2563eb; border-radius:6px; color:#1e3a8a; font-size:12.5px;">
+						<div id="po-finance-flow-banner" style="margin:12px 16px 12px 16px; padding:12px 16px; background:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #2563eb; border-radius:6px; color:#1e3a8a; font-size:12.5px;">
 							<strong>${__("Payment Details Received from Accounts Manager:")}</strong>
 							${__("Amount: {0} {1} | Mode: {2} | Ref: {3} | Date: {4}", [
-								frappe.utils.escape_html(frm.doc.currency || ""),
-								flt(pd.amount, 2),
-								frappe.utils.escape_html(pd.mode_of_payment || ""),
-								frappe.utils.escape_html(pd.reference_no || ""),
-								frappe.utils.escape_html(pd.payment_date || ""),
-							])}
+						frappe.utils.escape_html(frm.doc.currency || ""),
+						flt(pd.amount, 2),
+						frappe.utils.escape_html(pd.mode_of_payment || ""),
+						frappe.utils.escape_html(pd.reference_no || ""),
+						frappe.utils.escape_html(pd.payment_date || ""),
+					])}
 							${pd.notes ? `<br><em>${__("Notes:")} ${frappe.utils.escape_html(pd.notes)}</em>` : ""}
 						</div>
 					`);
-				} catch (e) {}
+				} catch (e) { }
 			}
 			$form_top.find("#po-material-received-banner").remove();
 			if (frm.doc.material_received) {
@@ -521,13 +521,13 @@ frappe.ui.form.on("Vendor Purchase Order", {
 					? ` | <a href="${frappe.utils.escape_html(frm.doc.tax_invoice_doc)}" target="_blank" style="color:#047857; text-decoration:underline;">${__("View Tax Invoice")}</a>`
 					: "";
 				$form_top.prepend(`
-					<div id="po-material-received-banner" style="margin:0 0 12px 0; padding:10px 14px; background:#ecfdf5; border:1px solid #a7f3d0; border-left:4px solid #059669; border-radius:6px; color:#065f46; font-size:12.5px;">
+					<div id="po-material-received-banner" style="margin:12px 16px 12px 16px; padding:12px 16px; background:#ecfdf5; border:1px solid #a7f3d0; border-left:4px solid #059669; border-radius:6px; color:#065f46; font-size:12.5px;">
 						<strong>${__("Material Received")}</strong> —
 						${__("Tax Invoice: {0} ({1}) | Confirmed by: {2}", [
-							frappe.utils.escape_html(frm.doc.tax_invoice_no || ""),
-							frappe.utils.escape_html(frm.doc.tax_invoice_date || ""),
-							frappe.utils.escape_html(frm.doc.material_received_by || ""),
-						])}${inv_link}
+					frappe.utils.escape_html(frm.doc.tax_invoice_no || ""),
+					frappe.utils.escape_html(frm.doc.tax_invoice_date || ""),
+					frappe.utils.escape_html(frm.doc.material_received_by || ""),
+				])}${inv_link}
 					</div>
 				`);
 			}
@@ -1225,13 +1225,13 @@ frappe.ui.form.on("Vendor Purchase Order", {
 		frappe.call({
 			method: "sarveksha_erp.payment_tracking.vpo_payment_terms.get_supplier_default_payment_terms",
 			args: { supplier: frm.doc.vendor },
-			callback: function(r) {
+			callback: function (r) {
 				if (!r.message || !r.message.payment_terms_template) return;
 
 				const data = r.message;
 				const existing_schedule = frm.doc.payment_schedule || [];
 
-				const do_populate = function() {
+				const do_populate = function () {
 					frm.set_value("payment_terms_template", data.payment_terms_template);
 					populate_payment_schedule(frm, data.terms);
 				};
@@ -1253,12 +1253,12 @@ frappe.ui.form.on("Vendor Purchase Order", {
 	},
 
 	// ─── PAYMENT TERMS TEMPLATE TRIGGER ───────────────────────
-	payment_terms_template: function(frm) {
+	payment_terms_template: function (frm) {
 		if (!frm.doc.payment_terms_template) return;
 
-		frappe.db.get_doc("Payment Terms Template", frm.doc.payment_terms_template).then(function(tmpl) {
+		frappe.db.get_doc("Payment Terms Template", frm.doc.payment_terms_template).then(function (tmpl) {
 			if (!tmpl || !tmpl.terms) return;
-			const terms = tmpl.terms.map(function(row) {
+			const terms = tmpl.terms.map(function (row) {
 				return {
 					payment_term: row.payment_term,
 					description: row.description || "",
@@ -2053,7 +2053,7 @@ function render_po_payment_progress(frm) {
 					: __("All recorded payments cleared");
 
 			const card = $(`
-				<div id="po-payment-progress-card" style="margin:0 0 14px 0; padding:12px 16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; color:#0f172a;">
+				<div id="po-payment-progress-card" style="margin:14px 16px 14px 16px; padding:14px 18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; color:#0f172a;">
 					<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:8px;">
 						<div style="font-weight:700; font-size:12px; color:#0f172a; text-transform:uppercase; letter-spacing:0.4px;">
 							${__("Payment Progress")} (${pct}%)
@@ -2711,7 +2711,7 @@ function populate_payment_schedule(frm, terms) {
 	const n = terms.length;
 	let allocated = 0;
 
-	terms.forEach(function(term, idx) {
+	terms.forEach(function (term, idx) {
 		let amount;
 		if (idx < n - 1) {
 			amount = flt(grand_total * (flt(term.invoice_portion) / 100.0), 2);
@@ -2752,7 +2752,7 @@ function recalculate_payment_schedule_amounts(frm) {
 	const n = schedule.length;
 	let allocated = 0;
 
-	schedule.forEach(function(row, idx) {
+	schedule.forEach(function (row, idx) {
 		let amount;
 		if (idx < n - 1) {
 			amount = flt(grand_total * (flt(row.invoice_portion) / 100.0), 2);
@@ -2823,29 +2823,50 @@ function show_clerk_payment_preparation_dialog(frm) {
 					</div>
 				</div>`;
 
+			const grand_total = flt(s.grand_total, 2);
+			const is_first_payment = Boolean(s.is_first_payment !== false && flt(s.total_paid, 2) <= 0);
+			const initial_amount_due = saved.amount_due != null ? flt(saved.amount_due, 2) : flt(s.suggested_amount_due, 2);
+			const initial_payment_pct = grand_total > 0 ? flt((initial_amount_due / grand_total) * 100, 2) : 0;
+			const initial_tds_pct = is_first_payment
+				? (saved.tds_amount != null && grand_total > 0 ? flt((flt(saved.tds_amount, 2) / grand_total) * 100, 2) : flt(s.tds_percentage))
+				: 0;
+			const initial_tds_amt = is_first_payment ? flt((grand_total * initial_tds_pct) / 100, 2) : 0;
+
 			const d = new frappe.ui.Dialog({
 				title: __("Verify Taxes & Prepare Payment — {0}", [s.ref_number]),
 				fields: [
 					{ fieldname: "summary", fieldtype: "HTML", options: summary_html },
 					{
+						fieldname: "payment_percentage",
+						fieldtype: "Percent",
+						label: __("Payment %"),
+						default: initial_payment_pct,
+						description: __("Percentage of complete PO Grand Total ({0}).", [money(grand_total)]),
+						reqd: 1,
+					},
+					{
 						fieldname: "amount_due",
 						fieldtype: "Currency",
 						label: __("Amount Due Now ({0})", [s.currency]),
-						default: saved.amount_due != null ? flt(saved.amount_due, 2) : s.suggested_amount_due,
-						description: __("Advance if nothing has been paid yet, otherwise the remaining balance. Adjust for the instalment being paid."),
-						reqd: 1,
+						default: initial_amount_due,
+						read_only: 1,
 					},
 					{
 						fieldname: "tds_percentage",
 						fieldtype: "Percent",
 						label: __("TDS %"),
-						default: s.tds_percentage,
+						default: initial_tds_pct,
+						read_only: is_first_payment ? 0 : 1,
+						description: is_first_payment
+							? __("Calculated once on complete PO Grand Total ({0}) and settled in the first payment.", [money(grand_total)])
+							: __("TDS already settled in the first payment (not recurring)."),
 					},
 					{
 						fieldname: "tds_amount",
 						fieldtype: "Currency",
 						label: __("TDS Amount ({0})", [s.currency]),
-						default: saved.tds_amount != null ? flt(saved.tds_amount, 2) : s.suggested_tds_amount,
+						default: initial_tds_amt,
+						read_only: 1,
 					},
 					{ fieldname: "col_break", fieldtype: "Column Break" },
 					{
@@ -2879,14 +2900,15 @@ function show_clerk_payment_preparation_dialog(frm) {
 				],
 				primary_action_label: __("Send to Accounts Manager"),
 				primary_action(values) {
-					const amount_due = flt(values.amount_due, 2);
-					const deductions = flt(values.tds_amount, 2) + flt(values.other_deductions, 2);
+					const amount_due = flt((grand_total * flt(values.payment_percentage)) / 100, 2);
+					const tds_amount = is_first_payment ? flt((grand_total * flt(values.tds_percentage)) / 100, 2) : 0;
+					const deductions = tds_amount + flt(values.other_deductions, 2);
 					if (amount_due <= 0) {
-						frappe.msgprint(__("Amount due must be greater than zero."));
+						frappe.msgprint(__("Payment % must be greater than zero."));
 						return;
 					}
 					if (amount_due > flt(s.balance_due, 2) + 0.01) {
-						frappe.msgprint(__("Amount due cannot exceed the remaining balance ({0}).", [money(s.balance_due)]));
+						frappe.msgprint(__("Amount due ({0}) cannot exceed the remaining balance ({1}).", [money(amount_due), money(s.balance_due)]));
 						return;
 					}
 					if (deductions > amount_due) {
@@ -2900,7 +2922,7 @@ function show_clerk_payment_preparation_dialog(frm) {
 								po_name: frm.doc.name,
 								remarks: values.remarks || "",
 								amount_due: amount_due,
-								tds_amount: flt(values.tds_amount, 2),
+								tds_amount: tds_amount,
 								other_deductions: flt(values.other_deductions, 2),
 								deduction_reason: values.deduction_reason || "",
 							},
@@ -2915,27 +2937,22 @@ function show_clerk_payment_preparation_dialog(frm) {
 				},
 			});
 
-			const update_net = () => {
-				d.set_value(
-					"net_payable",
-					Math.max(flt(d.get_value("amount_due"), 2) - flt(d.get_value("tds_amount"), 2) - flt(d.get_value("other_deductions"), 2), 0),
-				);
+			const recalc_clerk_dialog = () => {
+				const pay_pct = flt(d.get_value("payment_percentage"));
+				const tds_pct = is_first_payment ? flt(d.get_value("tds_percentage")) : 0;
+				const amount_due = flt((grand_total * pay_pct) / 100, 2);
+				const tds_amt = is_first_payment ? flt((grand_total * tds_pct) / 100, 2) : 0;
+				const other = flt(d.get_value("other_deductions"), 2);
+				const net = Math.max(flt(amount_due - tds_amt - other, 2), 0);
+				d.set_value("amount_due", amount_due);
+				d.set_value("tds_amount", tds_amt);
+				d.set_value("net_payable", net);
 			};
-			const update_tds_from_percent = () => {
-				d.set_value("tds_amount", flt((flt(d.get_value("amount_due"), 2) * flt(d.get_value("tds_percentage"))) / 100, 2));
-			};
-			d.fields_dict.amount_due.$input.on("change", () => {
-				update_tds_from_percent();
-				update_net();
-			});
-			d.fields_dict.tds_percentage.$input.on("change", () => {
-				update_tds_from_percent();
-				update_net();
-			});
-			d.fields_dict.tds_amount.$input.on("input change", update_net);
-			d.fields_dict.other_deductions.$input.on("input change", update_net);
+			d.fields_dict.payment_percentage.$input.on("input change", recalc_clerk_dialog);
+			d.fields_dict.tds_percentage.$input.on("input change", recalc_clerk_dialog);
+			d.fields_dict.other_deductions.$input.on("input change", recalc_clerk_dialog);
 			d.show();
-			update_net();
+			recalc_clerk_dialog();
 		},
 	});
 }
@@ -3007,20 +3024,23 @@ function show_payment_entry_generator_dialog(frm) {
 				? ["Advance Payment", "Milestone / Scheduled Term", "Full Outstanding Balance", "Custom Partial Amount"]
 				: ["Milestone / Scheduled Term", "Full Outstanding Balance", "Custom Partial Amount"];
 
+			// Ignore stale preparation/manager details when starting a fresh subsequent payment on a Partially Paid PO.
+			const is_fresh_subsequent_payment =
+				(frm.doc.payment_workflow_status || "") === "Partially Paid" && flt(s.total_paid, 2) > 0;
 			let mgr_details = null;
-			if (frm.doc.manager_payment_details) {
+			if (!is_fresh_subsequent_payment && frm.doc.manager_payment_details) {
 				try {
 					mgr_details = JSON.parse(frm.doc.manager_payment_details);
-				} catch (e) {}
+				} catch (e) { }
 			}
 
 			// Clerk's preparation: amount due (gross), TDS + other deductions; net should equal what the manager paid.
-			const prep = parse_clerk_payment_preparation(frm);
+			const prep = is_fresh_subsequent_payment ? null : parse_clerk_payment_preparation(frm);
 			const prefilled_gross = prep ? flt(prep.amount_due, 2) : mgr_details ? flt(mgr_details.amount, 2) : null;
 			const prep_deduction_reason = prep
 				? [flt(prep.tds_amount) > 0 ? "TDS" : "", flt(prep.other_deductions) > 0 ? prep.deduction_reason || __("Other deductions") : ""]
-						.filter(Boolean)
-						.join(" + ")
+					.filter(Boolean)
+					.join(" + ")
 				: "";
 
 			const default_target = prefilled_gross !== null
@@ -3066,6 +3086,12 @@ function show_payment_entry_generator_dialog(frm) {
 						fieldtype: "Column Break",
 					},
 					{
+						fieldname: "payment_percentage",
+						label: __("Payment % (of PO Total)"),
+						fieldtype: "Percent",
+						default: prefilled_gross !== null && flt(s.grand_total, 2) > 0 ? flt((prefilled_gross / flt(s.grand_total, 2)) * 100, 2) : 0,
+					},
+					{
 						fieldname: "payment_amount",
 						label: __("Scheduled Payable Amount ({0})", [s.currency]),
 						fieldtype: "Currency",
@@ -3083,6 +3109,12 @@ function show_payment_entry_generator_dialog(frm) {
 						label: __("Deduction Type / Reason"),
 						fieldtype: "Data",
 						default: prep_deduction_reason,
+					},
+					{
+						fieldname: "deduction_percentage",
+						label: __("Deduction / TDS % (of PO Total)"),
+						fieldtype: "Percent",
+						default: prep && flt(s.grand_total, 2) > 0 ? flt((flt(prep.total_deductions, 2) / flt(s.grand_total, 2)) * 100, 2) : 0,
 					},
 					{
 						fieldname: "deduction_amount",
@@ -3284,25 +3316,60 @@ function show_payment_entry_generator_dialog(frm) {
 					update_net_payment_amount();
 				}
 			});
-			const update_net_payment_amount = function () {
-				d.set_value(
-					"net_payment_amount",
-					Math.max(
-						flt(d.get_value("payment_amount"), 2) -
-							flt(d.get_value("deduction_amount"), 2),
-						0,
-					),
-				);
+			const po_grand_total = flt(s.grand_total, 2);
+			let pe_syncing = false;
+			const update_net_payment_amount = function (amt_override = null, ded_override = null) {
+				const amt = amt_override !== null ? amt_override : flt(d.get_value("payment_amount"), 2);
+				const ded = ded_override !== null ? ded_override : flt(d.get_value("deduction_amount"), 2);
+				d.set_value("net_payment_amount", Math.max(flt(amt - ded, 2), 0));
 			};
-			d.fields_dict.payment_amount.$input.on("input change", update_net_payment_amount);
-			d.fields_dict.deduction_amount.$input.on("input change", update_net_payment_amount);
+			const sync_payment_from_pct = function () {
+				if (pe_syncing) return;
+				pe_syncing = true;
+				const pct = flt(d.get_value("payment_percentage"));
+				const amt = flt((po_grand_total * pct) / 100, 2);
+				d.set_value("payment_amount", amt);
+				update_net_payment_amount(amt, null);
+				pe_syncing = false;
+			};
+			const sync_pct_from_payment = function () {
+				if (pe_syncing) return;
+				pe_syncing = true;
+				const amt = flt(d.get_value("payment_amount"), 2);
+				const pct = po_grand_total > 0 ? flt((amt / po_grand_total) * 100, 2) : 0;
+				d.set_value("payment_percentage", pct);
+				update_net_payment_amount(amt, null);
+				pe_syncing = false;
+			};
+			const sync_deduction_from_pct = function () {
+				if (pe_syncing) return;
+				pe_syncing = true;
+				const pct = flt(d.get_value("deduction_percentage"));
+				const ded = flt((po_grand_total * pct) / 100, 2);
+				d.set_value("deduction_amount", ded);
+				update_net_payment_amount(null, ded);
+				pe_syncing = false;
+			};
+			const sync_pct_from_deduction = function () {
+				if (pe_syncing) return;
+				pe_syncing = true;
+				const ded = flt(d.get_value("deduction_amount"), 2);
+				const pct = po_grand_total > 0 ? flt((ded / po_grand_total) * 100, 2) : 0;
+				d.set_value("deduction_percentage", pct);
+				update_net_payment_amount(null, ded);
+				pe_syncing = false;
+			};
+			d.fields_dict.payment_percentage.$input.on("input change", sync_payment_from_pct);
+			d.fields_dict.payment_amount.$input.on("input change", sync_pct_from_payment);
+			d.fields_dict.deduction_percentage.$input.on("input change", sync_deduction_from_pct);
+			d.fields_dict.deduction_amount.$input.on("input change", sync_pct_from_deduction);
 			d.show();
-			update_net_payment_amount();
 			// Initialize amount unless pre-filled from the clerk's preparation / manager's payment details
 			if (prefilled_gross === null) {
 				update_amount_for_target(d.get_value("payment_target"));
 			}
-			update_net_payment_amount();
+			sync_pct_from_payment();
+			sync_pct_from_deduction();
 		},
 	});
 }

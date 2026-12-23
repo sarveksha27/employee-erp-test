@@ -7,13 +7,13 @@ frappe.pages["vendor-payment-history"].on_page_load = function (wrapper) {
 
 	const $main = $(page.main);
 	$main.html(`
-		<div class="vph-container" style="padding: 16px 8px;">
-			<div class="vph-filters" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-bottom:16px;">
+		<div class="vph-container" style="padding: 20px 24px 28px;">
+			<div class="vph-filters" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:16px 20px; margin-bottom:20px;">
 				<div class="vph-vendor-field"></div>
 				<div class="vph-company-field"></div>
 				<div class="vph-date-field"></div>
 			</div>
-			<div class="vph-kpis" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:16px;"></div>
+			<div class="vph-kpis" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:16px; margin-bottom:20px;"></div>
 			<div class="vph-table-wrap"></div>
 		</div>
 	`);
@@ -118,7 +118,7 @@ frappe.pages["vendor-payment-history"].on_page_load = function (wrapper) {
 				by_currency[cur] = { currency: cur, gross: 0, tds: 0, net: 0, count: 0 };
 			}
 			by_currency[cur].gross += flt(row.gross_amount);
-			by_currency[cur].tds += flt(row.tds_amount);
+			by_currency[cur].tds += flt(row.deduction_amount ?? row.tds_amount);
 			by_currency[cur].net += flt(row.net_paid_amount);
 			by_currency[cur].count += 1;
 		});
@@ -144,14 +144,17 @@ frappe.pages["vendor-payment-history"].on_page_load = function (wrapper) {
 			});
 		}
 
+		const fy_label = last_payload.financial_year_label || last_payload.fy_label || "";
+		const fy_from = last_payload.from_date || last_payload.fy_from || "";
+		const fy_to = last_payload.to_date || last_payload.fy_to || "";
 		const header_html = `
 			<div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; overflow:hidden; box-shadow:0 1px 2px rgba(0,0,0,0.04);">
 				<div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; background:#f8fafc; border-bottom:1px solid #e2e8f0;">
 					<div style="font-size:13px; font-weight:700; color:#0f172a;">
-						${__("Earlier Vendor Payments (Current Financial Year) — {0}", [esc(last_payload.fy_label)])}
+						${__("Earlier Vendor Payments (Current Financial Year) — {0}", [esc(fy_label)])}
 					</div>
 					<div style="font-size:12px; color:#64748b; font-weight:600;">
-						${esc(last_payload.fy_from)} &ndash; ${esc(last_payload.fy_to)}
+						${esc(fy_from)} &ndash; ${esc(fy_to)}
 					</div>
 				</div>
 				<div style="overflow-x:auto;">
@@ -172,22 +175,34 @@ frappe.pages["vendor-payment-history"].on_page_load = function (wrapper) {
 							${
 								rows.length
 									? rows
-											.map(
-												(r) => `
+											.map((r) => {
+												const voucher = r.voucher_reference || r.payment_entry || "";
+												const bank_ref = r.bank_reference || r.reference_no || "";
+												const po_ref = r.po_reference || r.po_ref || r.po_name || "";
+												const po_links = po_ref
+													? po_ref
+															.split(",")
+															.map((p) => p.trim())
+															.filter(Boolean)
+															.map((p) => `<a href="/app/vendor-purchase-order/${encodeURIComponent(p)}">${esc(p)}</a>`)
+															.join(", ")
+													: "—";
+												const tds_amt = flt(r.deduction_amount ?? r.tds_amount);
+												return `
 								<tr>
 									<td style="padding:8px 10px; white-space:nowrap;">${esc(r.payment_date)}</td>
-									<td style="padding:8px 10px;"><a href="/app/payment-entry/${encodeURIComponent(r.payment_entry)}">${esc(r.payment_entry)}</a></td>
-									<td style="padding:8px 10px;">${esc(r.reference_no || "—")}</td>
-									<td style="padding:8px 10px;">${r.po_name ? `<a href="/app/vendor-purchase-order/${encodeURIComponent(r.po_name)}">${esc(r.po_ref || r.po_name)}</a>` : "—"}</td>
+									<td style="padding:8px 10px;">${voucher ? `<a href="/app/payment-entry/${encodeURIComponent(voucher)}">${esc(voucher)}</a>` : "—"}</td>
+									<td style="padding:8px 10px;">${esc(bank_ref || "—")}</td>
+									<td style="padding:8px 10px;">${po_links}</td>
 									<td style="padding:8px 10px;">${esc(r.company || "—")}</td>
 									<td style="padding:8px 10px; text-align:right; font-weight:600;">${money(r.gross_amount, r.currency)}</td>
-									<td style="padding:8px 10px; text-align:right; color:#b45309; font-weight:600;">${money(r.tds_amount, r.currency)}</td>
+									<td style="padding:8px 10px; text-align:right; color:#b45309; font-weight:600;">${money(tds_amt, r.currency)}</td>
 									<td style="padding:8px 10px; text-align:right; color:#059669; font-weight:700;">${money(r.net_paid_amount, r.currency)}</td>
 								</tr>
-							`
-											)
+							`;
+											})
 											.join("")
-									: `<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748b;">${__("No completed payments found for this vendor in {0}.", [esc(last_payload.fy_label)])}</td></tr>`
+									: `<tr><td colspan="8" style="text-align:center; padding:24px; color:#64748b;">${__("No completed payments found for this vendor in {0}.", [esc(fy_label)])}</td></tr>`
 							}
 						</tbody>
 						${
@@ -198,7 +213,7 @@ frappe.pages["vendor-payment-history"].on_page_load = function (wrapper) {
 										(c) => `
 									<tr style="background:#f8fafc; font-weight:700;">
 										<td colspan="5" style="padding:8px 10px; text-align:right;">
-											${__("Total Paid in {0} ({1}, {2} payments)", [esc(last_payload.fy_label), esc(c.currency), c.count])}
+											${__("Total Paid in {0} ({1}, {2} payments)", [esc(fy_label), esc(c.currency), c.count])}
 										</td>
 										<td style="padding:8px 10px; text-align:right;">${money(c.gross, c.currency)}</td>
 										<td style="padding:8px 10px; text-align:right; color:#b45309;">${money(c.tds, c.currency)}</td>

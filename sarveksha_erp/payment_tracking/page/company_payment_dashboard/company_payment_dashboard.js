@@ -79,11 +79,11 @@ class CompanyPaymentDashboard {
 
 	make_layout() {
 		this.$body = $(`
-			<div class="company-payment-dashboard" style="padding:12px 4px;">
-				<div class="vpd-subtitle" style="font-size:12px; color:#64748b; margin-bottom:10px;"></div>
-				<div class="vpd-kpis"></div>
-				<div class="vpd-chart-wrap" style="margin:14px 0; padding:12px 16px; background:#fff; border:1px solid #e2e8f0; border-radius:8px;">
-					<div class="vpd-chart-title" style="font-weight:600; font-size:12px; color:#1e293b;"></div>
+			<div class="company-payment-dashboard" style="padding: 20px 24px 28px;">
+				<div class="vpd-subtitle" style="font-size:12px; color:#64748b; margin-bottom:14px;"></div>
+				<div class="vpd-kpis" style="margin-bottom:16px;"></div>
+				<div class="vpd-chart-wrap" style="margin:18px 0; padding:16px 20px; background:#fff; border:1px solid #e2e8f0; border-radius:8px;">
+					<div class="vpd-chart-title" style="font-weight:600; font-size:12px; color:#1e293b; margin-bottom:8px;"></div>
 					<div class="vpd-chart"></div>
 				</div>
 				<div class="vpd-table"></div>
