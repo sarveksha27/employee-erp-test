@@ -2398,9 +2398,10 @@ def get_workflow_activity_history(docname):
             elif "Draft" in new_s:
                 action = "Returned to Generator"
                 returned_by_approver = old_s == INTERNAL_PENDING_APPROVAL
-                comments = doc.approver_comments if returned_by_approver else doc.verifier_comments
-                if not remarks and comments:
-                    remarks = fmt_val(comments)
+                # Keep a separate name: `comments` holds the Comment records used below.
+                send_back_comment = doc.approver_comments if returned_by_approver else doc.verifier_comments
+                if not remarks and send_back_comment:
+                    remarks = fmt_val(send_back_comment)
             elif "Cancel" in new_s:
                 action = "Cancelled PO"
             else:
