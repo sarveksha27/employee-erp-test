@@ -3090,8 +3090,8 @@ function show_payment_entry_generator_dialog(frm) {
 
 			const has_advance = flt(s.advance_percentage) > 0 && flt(s.advance_amount) > 0;
 			const target_options = has_advance
-				? ["Advance Payment", "Milestone / Scheduled Term", "Full Outstanding Balance", "Custom Partial Amount"]
-				: ["Milestone / Scheduled Term", "Full Outstanding Balance", "Custom Partial Amount"];
+				? ["Advance Payment", "Milestone / Scheduled Term", "Full Outstanding Balance"]
+				: ["Milestone / Scheduled Term", "Full Outstanding Balance"];
 
 			// Ignore stale preparation/manager details when starting a fresh subsequent payment on a Partially Paid PO.
 			const is_fresh_subsequent_payment =
@@ -3133,7 +3133,9 @@ function show_payment_entry_generator_dialog(frm) {
 				</div>`;
 
 			const default_target = prefilled_gross !== null
-				? (has_advance && s.total_paid <= 0 && prefilled_gross <= flt(s.advance_amount) ? "Advance Payment" : "Custom Partial Amount")
+				? (has_advance && s.total_paid <= 0 && prefilled_gross <= flt(s.advance_amount)
+					? "Advance Payment"
+					: (s.schedule.length > 0 ? "Milestone / Scheduled Term" : "Full Outstanding Balance"))
 				: (has_advance && s.total_paid <= 0 ? "Advance Payment" : (s.schedule.length > 0 ? "Milestone / Scheduled Term" : "Full Outstanding Balance"));
 
 			const d = new frappe.ui.Dialog({

@@ -95,6 +95,64 @@ frappe.ui.form.on("Payment Entry", {
 				show_po_picker_for_payment_entry(frm);
 			});
 		}
+
+		if (!frm.is_new() && !frm.doc.__islocal && frm.doc.docstatus === 0) {
+			const wf_state = frm.doc.workflow_state || "Draft";
+			const roles = frappe.user_roles || [];
+			const can_submit =
+				frappe.session.user === "Administrator" ||
+				roles.includes("System Manager") ||
+				roles.includes("Accounts Clerk") ||
+				roles.includes("Accounts Manager");
+
+			if (can_submit && ["Draft", "Pending Approval"].includes(wf_state)) {
+				// Replace the Actions dropdown with a direct Submit button in the header
+				if (frm.page.clear_actions_menu) {
+					frm.page.clear_actions_menu();
+				}
+				$(frm.page.wrapper).find(".actions-btn-group").hide();
+
+				const run_pe_workflow = (action_name) => {
+					if (frm.is_dirty && frm.is_dirty()) {
+						frappe.msgprint(__("Please save your changes before submitting."));
+						return;
+					}
+					frappe.dom.freeze(__("Submitting Payment Entry..."));
+					frappe
+						.xcall("frappe.model.workflow.apply_workflow", {
+							doc: frm.doc,
+							action: action_name,
+						})
+						.then((doc) => {
+							frappe.model.sync(doc);
+							return frm.reload_doc();
+						})
+						.then(() => {
+							frappe.show_alert({
+								message: __("Payment Entry {0} completed.", [action_name]),
+								indicator: "green",
+							});
+						})
+						.catch((err) => {
+							frappe.msgprint(__("Error: ") + (err.message || err));
+						})
+						.finally(() => {
+							frappe.dom.unfreeze();
+						});
+				};
+
+				if (!frm.is_dirty || !frm.is_dirty()) {
+					frm.page.set_primary_action(__("Submit"), () =>
+						run_pe_workflow("Approve & Submit"),
+					);
+				}
+
+				if (wf_state === "Pending Approval") {
+					frm.add_custom_button(__("Reject"), () => run_pe_workflow("Reject"));
+					frm.change_custom_button_type(__("Reject"), null, "danger");
+				}
+			}
+		}
 	},
 
 	payment_type: function (frm) {
