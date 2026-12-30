@@ -37,6 +37,10 @@ class CompanyPaymentDashboard {
 		this.make_filters();
 		this.make_layout();
 		this.page.set_primary_action(__("Refresh"), () => this.refresh(), "refresh");
+		this.page.set_secondary_action(__("Vendor PO Payment Report"), () => {
+			const v = (f) => (this.filters[f] && this.filters[f].get_value()) || undefined;
+			frappe.set_route("query-report", "Vendor PO Payment Report", { company: v("company"), vendor: v("vendor") });
+		});
 		frappe.realtime.on(VPD_REALTIME_EVENT, () => {
 			if (frappe.get_route_str() === "company-payment-dashboard") this.refresh();
 		});
@@ -89,6 +93,11 @@ class CompanyPaymentDashboard {
 				<div class="vpd-table"></div>
 			</div>
 		`).appendTo(this.page.main);
+		this.$body.on("click", ".vpd-vendor-history", (e) => {
+			e.preventDefault();
+			frappe.route_options = { vendor: $(e.currentTarget).attr("data-vendor") };
+			frappe.set_route("vendor-payment-history");
+		});
 	}
 
 	get_filter_values() {
@@ -275,7 +284,8 @@ class CompanyPaymentDashboard {
 			rows += `
 				<tr style="background:#fff;">
 					<td style="${td}">${frappe.utils.get_form_link("Vendor Purchase Order", p.po, true, esc(p.po))}${p.ref_number && p.ref_number !== p.po ? `<div style="font-size:10px; color:#64748b;">${esc(p.ref_number)}</div>` : ""}</td>
-					<td style="${td}">${frappe.utils.get_form_link("Supplier", p.vendor, true, esc(p.vendor))}</td>
+					<td style="${td}">${frappe.utils.get_form_link("Supplier", p.vendor, true, esc(p.vendor))}
+						<div style="font-size:10px;"><a href="#" class="vpd-vendor-history" data-vendor="${esc(p.vendor)}">${__("FY payment history")}</a></div></td>
 					<td style="${td} white-space:nowrap;">${p.po_date ? esc(frappe.datetime.str_to_user(p.po_date)) : "—"}</td>
 					<td style="${td} ${num}">${format_currency(p.grand_total, c)}</td>
 					<td style="${td} ${num} color:#15803d;">${format_currency(p.paid, c)}</td>
