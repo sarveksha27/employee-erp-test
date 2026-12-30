@@ -61,46 +61,55 @@ def get_saved_clerk_preparation(po):
 
 
 def get_po_tds_deducted(po_name):
-    """TDS actually withheld on this PO's (non-cancelled) Payment Entries.
+    """TDS actually withheld on this PO's (non-cancelled, incl. awaiting approval) Payment Entries.
 
     TDS is recorded on the Payment Entry as a "Deduct" row in its taxes table whose
     description carries "TDS" (the generator fills it from the clerk's preparation).
+    Payment Entries are matched to the PO the same way as everywhere else in the app
+    (link fields, references, linked invoices, or the PO number in the remarks).
     """
-    link_columns = [c for c in ("vendor_purchase_order", "custom_vendor_purchase_order") if frappe.db.has_column("Payment Entry", c)]
-    if not link_columns:
+    from sarveksha_erp.payment_tracking.events.payment_entry_events import get_linked_vendor_purchase_orders
+
+    vendor = frappe.db.get_value("Vendor Purchase Order", po_name, "vendor")
+    if not vendor:
         return 0.0
-    link_filter = " OR ".join(f"pe.`{c}` = %(po)s" for c in link_columns)
-    total = frappe.db.sql(
-        f"""
-        SELECT COALESCE(SUM(t.base_tax_amount), 0)
-        FROM `tabAdvance Taxes and Charges` t
-        JOIN `tabPayment Entry` pe ON pe.name = t.parent AND t.parenttype = 'Payment Entry'
-        WHERE pe.docstatus != 2
-          AND t.add_deduct_tax = 'Deduct'
-          AND UPPER(COALESCE(t.description, '')) LIKE '%%TDS%%'
-          AND ({link_filter})
-        """,
-        {"po": po_name},
-    )[0][0]
+    total = 0.0
+    for pe_name in frappe.get_all(
+        "Payment Entry",
+        filters={"docstatus": ["<", 2], "party_type": "Supplier", "party": vendor},
+        pluck="name",
+    ):
+        pe = frappe.get_doc("Payment Entry", pe_name)
+        linked = get_linked_vendor_purchase_orders(pe)
+        if po_name not in linked:
+            continue
+        tds = sum(
+            flt(t.base_tax_amount)
+            for t in (pe.get("taxes") or [])
+            if t.add_deduct_tax == "Deduct" and "TDS" in (t.description or "").upper()
+        )
+        total += tds / len(linked) if len(linked) > 1 else tds
     return flt(total, 2)
 
 
-def get_po_tds_position(po_name, grand_total=None, vendor=None):
-    """Full TDS due on the PO (once, on its grand total), what is already withheld, and what remains."""
+def get_po_tds_position(po_name, grand_total=None, vendor=None, tds_rate=None):
+    """TDS due on the PO, what is already withheld on its Payment Entries, and what remains.
+
+    TDS is charged once per PO and comes from the FY threshold engine (``tds_engine``): it is
+    calculated on the PO's base value (before GST), and only the part of the vendor's FY
+    cumulative base above the Supplier's TDS threshold is taxed.
+    """
+    from sarveksha_erp.payment_tracking.tds_engine import calculate_vendor_fy_tds
+
     if grand_total is None or vendor is None:
         grand_total, vendor = frappe.db.get_value("Vendor Purchase Order", po_name, ["grand_total", "vendor"])
-    tds_applicable, tds_percentage = 0, 0.0
-    supplier_meta = frappe.get_meta("Supplier")
-    if vendor and supplier_meta.has_field("custom_tds_applicable"):
-        fields = ["custom_tds_applicable"]
-        if supplier_meta.has_field("custom_tds_percentage"):
-            fields.append("custom_tds_percentage")
-        vals = frappe.db.get_value("Supplier", vendor, fields, as_dict=True) or {}
-        tds_applicable = cint(vals.get("custom_tds_applicable"))
-        tds_percentage = flt(vals.get("custom_tds_percentage")) if tds_applicable else 0.0
     tds_deducted = get_po_tds_deducted(po_name)
+    calc = calculate_vendor_fy_tds(vendor, po_name=po_name, tds_rate=tds_rate) if vendor else {}
+    tds_applicable = cint(calc.get("tds_applicable"))
+    tds_percentage = flt(calc.get("tds_rate"))
+
     if tds_applicable and tds_percentage > 0:
-        tds_total = flt(flt(grand_total) * tds_percentage / 100.0, 2)
+        tds_total = flt(calc.get("tds_amount"), 2)
         tds_outstanding = flt(max(tds_total - tds_deducted, 0.0), 2)
         manual = False
     else:
@@ -115,6 +124,14 @@ def get_po_tds_position(po_name, grand_total=None, vendor=None):
         "tds_total": tds_total,
         "tds_deducted": tds_deducted,
         "tds_outstanding": tds_outstanding,
+        # FY threshold breakdown for display (base value before GST).
+        "tds_base_value": flt(calc.get("base_value"), 2),
+        "tds_taxable_base": flt(calc.get("taxable_base"), 2),
+        "tds_exempt_base": flt(calc.get("exempt_base"), 2),
+        "tds_threshold": flt(calc.get("threshold"), 2),
+        "tds_fy_base_before": flt(calc.get("fy_base_before"), 2),
+        "tds_financial_year": calc.get("financial_year") or "",
+        "tds_pan_missing": bool(calc.get("pan_missing")),
     }
 
 
@@ -145,7 +162,7 @@ def get_clerk_payment_preparation(po_name):
     else:
         suggested_due = balance_due
 
-    # TDS is calculated once against the complete PO Grand Total (not recurring). It is "settled"
+    # TDS is calculated once per PO by the FY threshold engine on the base value (not recurring). It is "settled"
     # only once it has actually been withheld on a Payment Entry; until then the outstanding
     # TDS is suggested on the next instalment (capped at that instalment's amount).
     tds = get_po_tds_position(po_name, grand_total, summary.get("vendor"))
@@ -177,6 +194,13 @@ def get_clerk_payment_preparation(po_name):
         "tds_deducted": tds["tds_deducted"],
         "tds_outstanding": tds["tds_outstanding"],
         "tds_manual": tds["tds_manual"],
+        "tds_base_value": tds["tds_base_value"],
+        "tds_taxable_base": tds["tds_taxable_base"],
+        "tds_exempt_base": tds["tds_exempt_base"],
+        "tds_threshold": tds["tds_threshold"],
+        "tds_fy_base_before": tds["tds_fy_base_before"],
+        "tds_financial_year": tds["tds_financial_year"],
+        "tds_pan_missing": tds["tds_pan_missing"],
         "suggested_payment_percentage": suggested_payment_pct,
         "suggested_amount_due": flt(suggested_due, 2),
         "tds_applicable": tds_applicable,
