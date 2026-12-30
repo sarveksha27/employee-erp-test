@@ -161,6 +161,9 @@ override_whitelisted_methods = {
 # Hook on document methods and events
 
 doc_events = {
+    "Supplier": {
+        "validate": "sarveksha_erp.vendor_management.vendor_identity.validate_supplier_identity",
+    },
     "Vendor Purchase Order": {
         "before_naming": "sarveksha_erp.payment_tracking.events.naming_events.set_company_naming_series",
         "on_update": "sarveksha_erp.notifications.po_workflow_notifications.on_vpo_update",
