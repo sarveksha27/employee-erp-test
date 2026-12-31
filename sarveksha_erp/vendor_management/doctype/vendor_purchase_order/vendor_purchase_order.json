@@ -117,8 +117,10 @@
     "billed_amount",
     "outstanding_amount",
     "payment_workflow_status",
+    "payment_request_details",
     "clerk_payment_preparation",
     "manager_payment_details",
+    "reason_for_revision",
     "payment_tracking_status",
     "payment_forwarded_by",
     "payment_forwarded_on",
@@ -898,8 +900,16 @@
       "fieldtype": "Select",
       "hidden": 1,
       "label": "Payment Processing Status",
-      "options": "Not Forwarded\nPending Tax Verification\nReturned by Accounts Clerk\nForwarded to Accounts Manager\nPayment Details Sent to Clerk\nForwarded for Payment\nBill Draft\nBilled\nPartially Paid\nPaid",
+      "options": "Not Forwarded\nPending Tax Verification\nReturned by Accounts Clerk\nForwarded to Accounts Manager\nApproved for Payment\nPayment Details Sent to Clerk\nForwarded for Payment\nBill Draft\nBilled\nPartially Paid\nPaid",
       "read_only": 1
+    },
+    {
+      "fieldname": "payment_request_details",
+      "fieldtype": "Long Text",
+      "hidden": 1,
+      "label": "Payment Request Details",
+      "read_only": 1,
+      "allow_on_submit": 1
     },
     {
       "fieldname": "clerk_payment_preparation",
@@ -915,6 +925,13 @@
       "hidden": 1,
       "label": "Manager Payment Details",
       "read_only": 1,
+      "allow_on_submit": 1
+    },
+    {
+      "fieldname": "reason_for_revision",
+      "fieldtype": "Small Text",
+      "label": "Reason for Revision (Internal)",
+      "description": "Internal communication only. Not printed on the Purchase Order.",
       "allow_on_submit": 1
     },
     {

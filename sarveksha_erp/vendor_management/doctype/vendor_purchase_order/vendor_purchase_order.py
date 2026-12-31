@@ -12,6 +12,7 @@ from frappe.utils import flt, fmt_money, getdate, nowdate
 
 # Internal POs skip the PO Verifier and wait in this state for the PO Approver.
 INTERNAL_PENDING_APPROVAL = "Generated (Yet to be Approved)"
+REVISED_PENDING_APPROVAL = "Revised (Yet to be Approved)"
 
 
 class VendorPurchaseOrder(Document):
@@ -1402,8 +1403,11 @@ def clerk_verify_taxes_and_forward(
 
     _require_role({"Accounts Clerk", "System Manager"}, "Only an Accounts Clerk can verify taxes and forward to the Accounts Manager.")
     po = _check_post_approval_po(po_name)
-    if po.payment_workflow_status not in (None, "", "Not Forwarded", "Pending Tax Verification", "Partially Paid"):
-        frappe.throw(_("This Purchase Order is not awaiting tax verification."), frappe.ValidationError)
+    if po.payment_workflow_status != "Pending Tax Verification":
+        frappe.throw(
+            _("Procurement must raise a Payment Request (with the vendor Proforma Invoice attached) before tax verification."),
+            frappe.ValidationError,
+        )
 
     from sarveksha_erp.payment_tracking.payment_generator import get_po_payment_summary_for_generator
     payment_summary = get_po_payment_summary_for_generator(po.name)
@@ -1528,6 +1532,9 @@ def manager_send_payment_details_to_clerk(po_name, payment_date, mode_of_payment
     if not (reference_no or "").strip() or not payment_date or not mode_of_payment or not paid_from:
         frappe.throw(_("Payment date, mode of payment, bank account, and reference number are required."), frappe.ValidationError)
 
+    from sarveksha_erp.payment_tracking.payment_entry_workflow import validate_utr_reference
+    reference_no = validate_utr_reference(reference_no, payment_date)
+
     import json
     from sarveksha_erp.payment_tracking.payment_generator import get_saved_clerk_preparation
 
@@ -1599,6 +1606,410 @@ def manager_send_back_to_clerk(po_name, reason):
     notify_finance_send_back(po, target="clerk", reason=reason.strip())
     po.notify_update()
     return {"name": po.name, "payment_workflow_status": "Pending Tax Verification"}
+
+
+@frappe.whitelist()
+def procurement_raise_payment_request(po_name, requested_amount, pi_attachment, payment_term=None, remarks=None, expected_amount=None):
+    """Step 1: Procurement raises a Payment Request on an Approved PO with mandatory PI attachment."""
+    import json
+
+    _require_role(
+        {"PO Generator", "System Manager"},
+        "Only a PO Generator can raise a Payment Request.",
+    )
+    po = _check_post_approval_po(po_name)
+    if po.payment_workflow_status not in (None, "", "Not Forwarded", "Partially Paid", "Returned by Accounts Clerk"):
+        frappe.throw(
+            _("A Payment Request is already in progress ({0}) for this Purchase Order.").format(po.payment_workflow_status),
+            frappe.ValidationError,
+        )
+
+    req_amt = flt(requested_amount, 2)
+    if req_amt <= 0:
+        frappe.throw(_("Requested payment amount must be greater than zero."), frappe.ValidationError)
+
+    from sarveksha_erp.payment_tracking.payment_generator import get_po_payment_summary_for_generator
+    summary = get_po_payment_summary_for_generator(po.name)
+    balance_due = flt(summary.get("balance_due"), 2)
+    if req_amt > balance_due + 0.01:
+        frappe.throw(
+            _("Requested amount ({0}) cannot exceed the remaining balance ({1}).").format(
+                fmt_money(req_amt, currency=po.currency or "INR"),
+                fmt_money(balance_due, currency=po.currency or "INR"),
+            ),
+            frappe.ValidationError,
+        )
+
+    if not pi_attachment:
+        frappe.throw(_("Please attach the vendor's Proforma Invoice (PI) before raising the Payment Request."), frappe.ValidationError)
+
+    file_name = frappe.db.get_value("File", {"file_url": pi_attachment}, "name")
+    if file_name:
+        file_doc = frappe.get_doc("File", file_name)
+        if not file_doc.attached_to_doctype:
+            file_doc.attached_to_doctype = po.doctype
+            file_doc.attached_to_name = po.name
+            file_doc.save(ignore_permissions=True)
+
+    exp_amt = flt(expected_amount, 2) if expected_amount not in (None, "") else req_amt
+    remarks = (remarks or "").strip()
+    if abs(req_amt - exp_amt) > 0.01 and not remarks:
+        frappe.throw(
+            _("Requested amount ({0}) differs from the PO payment terms ({1}). Please add remarks explaining why.").format(
+                fmt_money(req_amt, currency=po.currency or "INR"),
+                fmt_money(exp_amt, currency=po.currency or "INR"),
+            ),
+            frappe.ValidationError,
+        )
+
+    grand_total = flt(po.grand_total, 2)
+    req_data = {
+        "payment_term": (payment_term or "").strip(),
+        "expected_amount": exp_amt,
+        "requested_amount": req_amt,
+        "requested_percentage": flt((req_amt / grand_total) * 100.0, 2) if grand_total > 0 else 0.0,
+        "pi_attachment": pi_attachment,
+        "remarks": remarks,
+        "requested_by": frappe.session.user,
+        "requested_on": str(frappe.utils.now_datetime()),
+    }
+
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {
+            "payment_request_details": json.dumps(req_data),
+            "payment_workflow_status": "Pending Tax Verification",
+            "payment_forwarded_by": frappe.session.user,
+            "payment_forwarded_on": frappe.utils.now_datetime(),
+        },
+        update_modified=True,
+    )
+    msg = _("Payment Request raised by {0}: {1} ({2}%){3}.").format(
+        frappe.session.user,
+        fmt_money(req_amt, currency=po.currency or "INR"),
+        req_data["requested_percentage"],
+        f" — {remarks}" if remarks else "",
+    )
+    po.add_comment("Comment", msg)
+    from sarveksha_erp.notifications.payment_workflow_notifications import notify_po_ready_for_finance
+    notify_po_ready_for_finance(po, reforwarded=False)
+    po.notify_update()
+    return {"name": po.name, "payment_workflow_status": "Pending Tax Verification", "request": req_data}
+
+
+@frappe.whitelist()
+def manager_approve_payment_request(po_name, notes=None):
+    """Step 3: Accounts Manager approves the Payment Request BEFORE money is sent."""
+    import json
+
+    _require_role({"Accounts Manager", "System Manager"}, "Only an Accounts Manager can approve a Payment Request.")
+    po = _check_post_approval_po(po_name)
+    if po.payment_workflow_status != "Forwarded to Accounts Manager":
+        frappe.throw(_("This Purchase Order is not awaiting Accounts Manager approval."), frappe.ValidationError)
+
+    approval_data = {
+        "approved_by": frappe.session.user,
+        "approved_on": str(frappe.utils.now_datetime()),
+        "notes": (notes or "").strip(),
+    }
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {
+            "manager_payment_details": json.dumps(approval_data),
+            "payment_workflow_status": "Approved for Payment",
+        },
+        update_modified=True,
+    )
+    po.add_comment(
+        "Comment",
+        _("Payment Request approved for payment by {0}.{1}").format(
+            frappe.session.user,
+            f" Notes: {approval_data['notes']}" if approval_data["notes"] else "",
+        ),
+    )
+    from sarveksha_erp.notifications.payment_workflow_notifications import notify_manager_payment_details
+    notify_manager_payment_details(po, approval_data)
+    po.notify_update()
+    return {"name": po.name, "payment_workflow_status": "Approved for Payment", "approval": approval_data}
+
+
+@frappe.whitelist()
+def finance_record_payment_and_utr(
+    po_name,
+    payment_date,
+    mode_of_payment,
+    paid_from,
+    reference_no,
+    amount,
+    deduction_account=None,
+    notes=None,
+):
+    """Step 4: Finance records actual payment + UTR after pre-approval; auto-creates and submits Payment Entry."""
+    from sarveksha_erp.payment_tracking.payment_entry_workflow import validate_utr_reference
+    from sarveksha_erp.payment_tracking.payment_generator import (
+        generate_payment_entry_against_po,
+        get_po_payment_summary_for_generator,
+        get_saved_clerk_preparation,
+    )
+
+    _require_role(
+        {"Accounts Manager", "System Manager"},
+        "Only an Accounts Manager can record payment and create a Payment Entry.",
+    )
+    po = _check_post_approval_po(po_name)
+    if po.payment_workflow_status not in ("Forwarded to Accounts Manager", "Approved for Payment"):
+        frappe.throw(
+            _("This Purchase Order must be forwarded to Accounts Manager before recording payment."),
+            frappe.ValidationError,
+        )
+
+    reference_no = validate_utr_reference(reference_no, payment_date)
+    if not mode_of_payment or not paid_from:
+        frappe.throw(_("Mode of payment and paid-from account are required."), frappe.ValidationError)
+
+    paid_net = flt(amount, 2)
+    if paid_net <= 0:
+        frappe.throw(_("Actual payment amount must be greater than zero."), frappe.ValidationError)
+
+    summary = get_po_payment_summary_for_generator(po.name)
+    balance_due = flt(summary.get("balance_due"), 2)
+    prepared = get_saved_clerk_preparation(po) or {}
+    deduction_amount = flt(prepared.get("total_deductions"), 2)
+    deduction_reason_parts = []
+    if flt(prepared.get("tds_amount"), 2) > 0:
+        deduction_reason_parts.append("TDS")
+    if flt(prepared.get("other_deductions"), 2) > 0:
+        deduction_reason_parts.append(prepared.get("deduction_reason") or "Other deductions")
+    deduction_reason = " + ".join(deduction_reason_parts)
+
+    gross_amount = flt(paid_net + deduction_amount, 2)
+    if gross_amount > balance_due + 0.01:
+        frappe.throw(
+            _("Payment amount + deductions ({0}) cannot exceed remaining PO balance ({1}).").format(
+                fmt_money(gross_amount, currency=po.currency or "INR"),
+                fmt_money(balance_due, currency=po.currency or "INR"),
+            ),
+            frappe.ValidationError,
+        )
+
+    if deduction_amount > 0 and not deduction_account:
+        tds_acc = frappe.db.get_value(
+            "Account",
+            {
+                "company": po.company,
+                "is_group": 0,
+                "disabled": 0,
+                "root_type": "Liability",
+                "account_name": ["like", "%TDS%"],
+            },
+            "name",
+        )
+        deduction_account = tds_acc
+        if not deduction_account:
+            frappe.throw(_("Please select a Liability/Income Deduction Account for TDS/deductions."), frappe.ValidationError)
+
+    payment_target_type = "Full Outstanding Balance" if abs(gross_amount - balance_due) <= 0.01 else "Custom Partial Amount"
+    res = generate_payment_entry_against_po(
+        po_name=po.name,
+        payment_target_type=payment_target_type,
+        amount=gross_amount,
+        mode_of_payment=mode_of_payment,
+        paid_from=paid_from,
+        reference_no=reference_no,
+        reference_date=str(payment_date),
+        deduction_amount=deduction_amount,
+        deduction_reason=deduction_reason or None,
+        deduction_account=deduction_account or None,
+        user_remarks=(notes or "").strip() or f"Payment against PO {po.ref_number or po.name} (UTR: {reference_no})",
+    )
+    pe_name = res.get("payment_entry")
+    pe = frappe.get_doc("Payment Entry", pe_name)
+
+    prev_flag = getattr(frappe.flags, "auto_submit_from_approved_request", False)
+    frappe.flags.auto_submit_from_approved_request = True
+    try:
+        if pe.meta.has_field("workflow_state"):
+            pe.workflow_state = "Completed"
+        pe.flags.ignore_permissions = True
+        pe.submit()
+    finally:
+        frappe.flags.auto_submit_from_approved_request = prev_flag
+
+    frappe.db.set_value(
+        po.doctype,
+        po.name,
+        {
+            "payment_workflow_status": "Partially Paid",
+            "payment_request_details": "",
+            "clerk_payment_preparation": "",
+            "manager_payment_details": "",
+        },
+        update_modified=True,
+    )
+    from sarveksha_erp.payment_tracking.events.payment_entry_events import (
+        recalculate_po_payment_status as recalculate_pe_rollup,
+    )
+    recalculate_pe_rollup(po.name)
+    po.add_comment(
+        "Comment",
+        _("Payment recorded & auto-submitted ({0}): {1} via {2} (UTR: {3} on {4}).").format(
+            pe_name,
+            fmt_money(paid_net, currency=po.currency or "INR"),
+            mode_of_payment,
+            reference_no,
+            payment_date,
+        ),
+    )
+    po.notify_update()
+    return {
+        "name": po.name,
+        "payment_entry": pe_name,
+        "payment_workflow_status": frappe.db.get_value(po.doctype, po.name, "payment_workflow_status"),
+    }
+
+
+@frappe.whitelist()
+def revise_approved_po(po_name, reason_for_revision):
+    """Revise an Approved PO before any payment is initiated.
+
+    - Only PO Generator (or System Manager / Administrator) can revise.
+    - Blocked once any Payment Request or Payment Entry has been initiated.
+    - Routes to 'Revised (Yet to be Approved)' for PO Approver only.
+    - Reason is stored internally and never printed on the PO.
+    """
+    _require_role(
+        {"PO Generator", "System Manager"},
+        "Only a PO Generator can revise an Approved Purchase Order.",
+    )
+    reason = (reason_for_revision or "").strip()
+    if not reason:
+        frappe.throw(_("Please enter an internal reason for revision."), frappe.ValidationError)
+
+    old_po = frappe.get_doc("Vendor Purchase Order", po_name)
+    if old_po.docstatus != 1 or old_po.workflow_state != "Approved":
+        frappe.throw(_("Only an Approved Purchase Order can be revised."), frappe.ValidationError)
+
+    pws = (old_po.get("payment_workflow_status") or "").strip()
+    if pws not in ("", "Not Forwarded"):
+        frappe.throw(
+            _("Cannot revise this PO because payment has already been initiated (status: {0}).").format(pws),
+            frappe.ValidationError,
+        )
+
+    from sarveksha_erp.payment_tracking.payment_generator import get_po_payment_summary_for_generator
+    pay_summary = get_po_payment_summary_for_generator(old_po.name)
+    if flt(pay_summary.get("total_paid"), 2) > 0 or flt(pay_summary.get("draft_paid"), 2) > 0:
+        frappe.throw(
+            _("Cannot revise this PO because a Payment Entry already exists against it."),
+            frappe.ValidationError,
+        )
+
+    old_po.cancellation_reason = _("Superseded by revision: {0}").format(reason)
+    old_po.flags.ignore_permissions = True
+    old_po.cancel()
+
+    new_po = frappe.copy_doc(old_po)
+    new_po.amended_from = old_po.name
+    new_po.cancellation_reason = ""
+    new_po.revision = str(frappe.utils.cint(old_po.revision) + 1)
+    new_po.reason_for_revision = reason
+    new_po.workflow_state = "Draft"
+    new_po.payment_workflow_status = "Not Forwarded"
+    new_po.payment_request_details = ""
+    new_po.clerk_payment_preparation = ""
+    new_po.manager_payment_details = ""
+    new_po.flags.ignore_permissions = True
+    new_po.flags.ignore_mandatory = True
+    new_po.insert(ignore_permissions=True, ignore_mandatory=True)
+    new_po.db_set("workflow_state", REVISED_PENDING_APPROVAL, update_modified=False)
+
+    new_po.add_comment(
+        "Comment",
+        _("Revision {0} created from {1} and sent to PO Approver ({2}). Internal reason: {3}").format(
+            new_po.revision, old_po.name, REVISED_PENDING_APPROVAL, reason
+        ),
+    )
+    return {"name": new_po.name, "workflow_state": REVISED_PENDING_APPROVAL, "revision": new_po.revision}
+
+
+@frappe.whitelist()
+def get_po_payment_overview(po_name):
+    """Unified payment status, schedule, request details & full payment history for Procurement, Accounts & Finance."""
+    import json
+    from sarveksha_erp.payment_tracking.payment_generator import (
+        get_po_payment_summary_for_generator,
+        get_saved_clerk_preparation,
+    )
+
+    po = frappe.get_doc("Vendor Purchase Order", po_name)
+    summary = get_po_payment_summary_for_generator(po.name)
+    req = None
+    if po.get("payment_request_details"):
+        try:
+            req = json.loads(po.payment_request_details)
+        except Exception:
+            req = None
+    prep = get_saved_clerk_preparation(po)
+    mgr = None
+    if po.get("manager_payment_details"):
+        try:
+            mgr = json.loads(po.manager_payment_details)
+        except Exception:
+            mgr = None
+
+    link_cols = [c for c in ("vendor_purchase_order", "custom_vendor_purchase_order") if frappe.db.has_column("Payment Entry", c)]
+    conds = [f"`{c}` = %(po)s" for c in link_cols]
+    conds.append("COALESCE(remarks, '') LIKE %(po_like)s")
+    or_cond = " OR ".join(conds)
+    payments = []
+    rows = frappe.db.sql(
+        f"""
+        SELECT name, posting_date, reference_no, reference_date, mode_of_payment,
+               paid_from, paid_amount, total_taxes_and_charges, docstatus, status
+        FROM `tabPayment Entry`
+        WHERE docstatus != 2 AND ({or_cond})
+        ORDER BY posting_date ASC, creation ASC
+        """,
+        {"po": po.name, "po_like": f"%{po.name}%"},
+        as_dict=True,
+    )
+    for r in rows:
+        ded = abs(flt(r.total_taxes_and_charges, 2)) if flt(r.total_taxes_and_charges) < 0 else 0.0
+        gross = flt(r.paid_amount, 2)
+        net = flt(gross - ded, 2)
+        payments.append(
+            {
+                "name": r.name,
+                "posting_date": str(r.posting_date or ""),
+                "reference_no": r.reference_no or "",
+                "reference_date": str(r.reference_date or ""),
+                "mode_of_payment": r.mode_of_payment or "",
+                "paid_from": r.paid_from or "",
+                "gross_amount": gross,
+                "deduction_amount": ded,
+                "net_paid": net,
+                "status": "Cleared" if r.docstatus == 1 else "Draft",
+            }
+        )
+
+    return {
+        "currency": summary.get("currency") or po.currency or "INR",
+        "grand_total": flt(summary.get("grand_total"), 2),
+        "total_paid": flt(summary.get("total_paid"), 2),
+        "cleared_paid": flt(summary.get("cleared_paid"), 2),
+        "draft_paid": flt(summary.get("draft_paid"), 2),
+        "balance_due": flt(summary.get("balance_due"), 2),
+        "advance_amount": flt(summary.get("advance_amount"), 2),
+        "payment_status": summary.get("payment_status") or "Pending",
+        "payment_workflow_status": po.payment_workflow_status or "Not Forwarded",
+        "schedule": summary.get("schedule") or [],
+        "payment_request": req,
+        "clerk_preparation": prep,
+        "manager_approval": mgr,
+        "payments": payments,
+    }
 
 
 @frappe.whitelist()
@@ -2010,7 +2421,7 @@ def get_permission_query_conditions(user=None):
 
     # If user is a PO Approver and not a PO Generator, restrict view
     if "PO Approver" in user_roles and "PO Generator" not in user_roles:
-        return "(`tabVendor Purchase Order`.workflow_state in ('Verified (Yet to be approved)', 'Generated (Yet to be Approved)', 'Approved'))"
+        return "(`tabVendor Purchase Order`.workflow_state in ('Verified (Yet to be approved)', 'Generated (Yet to be Approved)', 'Revised (Yet to be Approved)', 'Approved'))"
 
     # If user is a PO Verifier and not a PO Generator, restrict view (exclude Internal POs completely)
     if "PO Verifier" in user_roles and "PO Generator" not in user_roles:

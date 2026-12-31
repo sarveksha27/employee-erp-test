@@ -37,20 +37,16 @@ def payment_entry_has_permission(doc, ptype="read", user=None, **kwargs):
 
 
 def validate_payment_entry_creator(doc, method=None):
-	"""Only an Accounts Clerk may create a Payment Entry; the Accounts Manager approves it.
-
-	Runs on before_insert so it covers the form, the PO "Generate Payment Entry" action
-	and API calls alike, independent of each site's DocPerm setup.
-	"""
+	"""Only an Accounts Manager (or System Manager) may create a Payment Entry; Accounts Clerk handles tax verification."""
 	user = frappe.session.user
 	if user == "Administrator":
 		return
 	roles = set(frappe.get_roles(user))
 	if "System Manager" in roles:
 		return
-	if "Accounts Clerk" not in roles or roles.intersection(PROCUREMENT_ROLES):
+	if "Accounts Manager" not in roles or roles.intersection(PROCUREMENT_ROLES):
 		frappe.throw(
-			_("Only an Accounts Clerk can create a Payment Entry."),
+			_("Only an Accounts Manager can create a Payment Entry."),
 			frappe.PermissionError,
 		)
 

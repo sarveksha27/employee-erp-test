@@ -230,6 +230,7 @@ INSTALMENT_IN_PROGRESS_STATES = (
     "Pending Tax Verification",
     "Returned by Accounts Clerk",
     "Forwarded to Accounts Manager",
+    "Approved for Payment",
 )
 
 

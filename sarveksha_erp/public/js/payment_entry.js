@@ -155,6 +155,20 @@ frappe.ui.form.on("Payment Entry", {
 		}
 	},
 
+	validate: function (frm) {
+		const ref = (frm.doc.reference_no || "").trim();
+		if (ref) {
+			if (!/^[A-Za-z0-9]{15,}$/.test(ref)) {
+				frappe.throw(
+					__("UTR / Transaction Reference must be at least 15 alphanumeric characters (letters and digits only, no spaces)."),
+				);
+			}
+			if (!frm.doc.reference_date) {
+				frappe.throw(__("Payment Date is required alongside the UTR."));
+			}
+		}
+	},
+
 	payment_type: function (frm) {
 		// Auto-align party_type based on payment_type switch
 		if (frm.doc.payment_type === "Pay" && frm.doc.party_type === "Customer") {

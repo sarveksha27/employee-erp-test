@@ -9,6 +9,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			"Generated (Yet to be Verified)": "orange",
 			"Verified (Yet to be approved)": "blue",
 			"Generated (Yet to be Approved)": "orange",
+			"Revised (Yet to be Approved)": "purple",
 			Approved: "green",
 			Cancelled: "red",
 		};
@@ -369,6 +370,20 @@ frappe.ui.form.on("Vendor Purchase Order", {
 					prompt_send_back(__("Generator"), "approver_comments");
 				});
 				frm.change_custom_button_type(__("Send Back"), null, "danger");
+			} else if (
+				// Revised PO workflow: Approver-only approval before any payment is initiated
+				state === "Revised (Yet to be Approved)" &&
+				(user_roles.includes("PO Approver") || is_admin)
+			) {
+				frm.add_custom_button(__("Send Forward"), function () {
+					apply_action("Approve");
+				});
+				frm.change_custom_button_type(__("Send Forward"), null, "primary");
+
+				frm.add_custom_button(__("Send Back"), function () {
+					prompt_send_back(__("Generator"), "approver_comments");
+				});
+				frm.change_custom_button_type(__("Send Back"), null, "danger");
 			}
 		}
 
@@ -533,17 +548,81 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			}
 		}
 
-		// Step 1: Accounts Clerk verifies PO taxes (Internal & External, no supplier invoice needed)
+		// Step 1: PO Generator ONLY raises a Payment Request (with mandatory Vendor PI attachment) on Approved PO
+		const is_po_generator_only = user_roles.includes("PO Generator") || is_admin;
+		if (
+			is_approved &&
+			frm.doc.docstatus === 1 &&
+			!frm.doc.__islocal &&
+			state !== "Cancelled" &&
+			frm.doc.payment_status !== "Fully Paid" &&
+			is_po_generator_only &&
+			["Not Forwarded", "Partially Paid", "Returned by Accounts Clerk"].includes(pws)
+		) {
+			frm.add_custom_button(__("Raise Payment Request"), function () {
+				show_procurement_payment_request_dialog(frm);
+			});
+			frm.change_custom_button_type(__("Raise Payment Request"), null, "primary");
+		}
+
+		// PO Revision button: PO Generator only, strictly between Approved state and before ANY payment is initiated
+		if (
+			is_approved &&
+			frm.doc.docstatus === 1 &&
+			!frm.doc.__islocal &&
+			state !== "Cancelled" &&
+			is_po_generator_only &&
+			["", "Not Forwarded"].includes(pws)
+		) {
+			frm.add_custom_button(__("Revise PO"), function () {
+				const d = new frappe.ui.Dialog({
+					title: __("Revise Approved Purchase Order"),
+					fields: [
+						{
+							fieldname: "reason_for_revision",
+							fieldtype: "Small Text",
+							label: __("Reason for Revision (Internal Only — Not Printed)"),
+							reqd: 1,
+						},
+					],
+					primary_action_label: __("Create Revision & Send to Approver"),
+					primary_action(values) {
+						frappe
+							.call({
+								method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.revise_approved_po",
+								args: {
+									po_name: frm.doc.name,
+									reason_for_revision: values.reason_for_revision,
+								},
+								freeze: true,
+								freeze_message: __("Creating revision..."),
+							})
+							.then((res) => {
+								d.hide();
+								if (res.message && res.message.name) {
+									frappe.show_alert({
+										message: __("Revision {0} created and sent to PO Approver.", [res.message.name]),
+										indicator: "green",
+									});
+									frappe.set_route("Form", "Vendor Purchase Order", res.message.name);
+								}
+							});
+					},
+				});
+				d.show();
+			});
+		}
+
+		// Step 2: Accounts Clerk verifies PO + PI taxes & deductions (strictly after Procurement raises request)
 		if (
 			is_approved &&
 			frm.doc.docstatus === 1 &&
 			!frm.doc.__islocal &&
 			state !== "Cancelled" &&
 			is_accounts_clerk &&
-			// "Partially Paid": an instalment is settled and a balance remains, so the next one can start.
-			["Not Forwarded", "Pending Tax Verification", "Partially Paid"].includes(pws)
+			pws === "Pending Tax Verification"
 		) {
-			const clerk_btn_label = pws === "Partially Paid" ? __("Prepare Next Instalment") : __("Verify Taxes & Send Forward");
+			const clerk_btn_label = __("Verify Taxes & Forward for Approval");
 			frm.add_custom_button(clerk_btn_label, function () {
 				show_clerk_payment_preparation_dialog(frm);
 			});
@@ -605,141 +684,52 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			frm.change_custom_button_type(__("Re-Forward to Accounts Clerk"), null, "primary");
 		}
 
-		// Step 2: Accounts Manager makes payment and sends payment details to Clerk
+		// Step 3: Accounts Manager approves & records payment + UTR directly (auto-creates & submits Payment Entry)
 		if (
 			is_approved &&
 			frm.doc.docstatus === 1 &&
 			!frm.doc.__islocal &&
 			state !== "Cancelled" &&
+			frm.doc.payment_status !== "Fully Paid" &&
 			is_accounts_manager &&
-			pws === "Forwarded to Accounts Manager"
+			["Forwarded to Accounts Manager", "Approved for Payment"].includes(pws)
 		) {
-			frm.add_custom_button(__("Record Payment Details & Send to Clerk"), function () {
-				frappe.call({
-					method: "sarveksha_erp.payment_tracking.payment_generator.get_po_payment_summary_for_generator",
-					args: { po_name: frm.doc.name },
-					freeze: true,
-					callback: function (r) {
-						if (!r.message) return;
-						const s = r.message;
-						const bank_opts = (s.bank_accounts || []).map((b) => b.name);
-						const prep = parse_clerk_payment_preparation(frm);
-						// Pay the clerk's prepared net payable; fall back to the old advance/balance rule.
-						const default_amt = prep
-							? flt(prep.net_payable, 2)
-							: s.advance_amount > 0 && s.total_paid <= 0
-								? Math.min(s.advance_amount, s.balance_due)
-								: s.balance_due;
-						const d = new frappe.ui.Dialog({
-							title: __("Send Payment Details to Accounts Clerk — {0}", [s.ref_number]),
-							fields: [
-								{
-									fieldname: "clerk_preparation",
-									fieldtype: "HTML",
-									options: clerk_preparation_html(prep, s.currency),
-								},
-								{
-									fieldname: "payment_date",
-									fieldtype: "Date",
-									label: __("Payment Date"),
-									default: frappe.datetime.get_today(),
-									reqd: 1,
-								},
-								{
-									fieldname: "amount",
-									fieldtype: "Currency",
-									label: __("Amount Paid ({0})", [s.currency]),
-									default: default_amt,
-									description: prep ? __("Net payable prepared by the Accounts Clerk. If you pay a different amount, explain why in the notes.") : "",
-									reqd: 1,
-								},
-								{
-									fieldname: "mode_of_payment",
-									fieldtype: "Select",
-									label: __("Mode of Payment"),
-									options: (s.modes_of_payment || ["Bank Transfer"]).join("\n"),
-									default: (s.modes_of_payment || []).includes("Bank Transfer") ? "Bank Transfer" : (s.modes_of_payment || [])[0],
-									reqd: 1,
-								},
-								{
-									fieldname: "paid_from",
-									fieldtype: "Select",
-									label: __("Paid From Account"),
-									options: bank_opts.join("\n"),
-									default: s.default_bank_account || bank_opts[0],
-									reqd: 1,
-								},
-								{
-									fieldname: "reference_no",
-									fieldtype: "Data",
-									label: __("Transaction / UTR Reference No."),
-									reqd: 1,
-								},
-								{
-									fieldname: "notes",
-									fieldtype: "Small Text",
-									label: __("Notes / Instructions for Clerk"),
-								},
-							],
-							primary_action_label: __("Send Payment Details to Clerk"),
-							primary_action(values) {
-								frappe
-									.call({
-										method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.manager_send_payment_details_to_clerk",
-										args: {
-											po_name: frm.doc.name,
-											payment_date: values.payment_date,
-											mode_of_payment: values.mode_of_payment,
-											paid_from: values.paid_from,
-											reference_no: values.reference_no,
-											amount: values.amount,
-											notes: values.notes || "",
-										},
-										freeze: true,
-										freeze_message: __("Sending payment details to Clerk..."),
-									})
-									.then(() => {
-										d.hide();
-										frm.reload_doc();
-										frappe.show_alert({ message: __("Payment details sent to Accounts Clerk."), indicator: "green" });
-									});
-							},
-						});
-						d.show();
-					},
-				});
+			frm.add_custom_button(__("Approve & Record Payment (UTR)"), function () {
+				show_record_payment_utr_dialog(frm);
 			});
-			frm.change_custom_button_type(__("Record Payment Details & Send to Clerk"), null, "primary");
+			frm.change_custom_button_type(__("Approve & Record Payment (UTR)"), null, "primary");
 
-			frm.add_custom_button(__("Send Back to Clerk"), function () {
-				const d = new frappe.ui.Dialog({
-					title: __("Send Back to Accounts Clerk"),
-					fields: [
-						{
-							fieldname: "reason",
-							fieldtype: "Small Text",
-							label: __("Comment / Reason"),
-							reqd: 1,
+			if (is_accounts_manager && pws === "Forwarded to Accounts Manager") {
+				frm.add_custom_button(__("Send Back to Clerk"), function () {
+					const d = new frappe.ui.Dialog({
+						title: __("Send Back to Accounts Clerk"),
+						fields: [
+							{
+								fieldname: "reason",
+								fieldtype: "Small Text",
+								label: __("Comment / Reason"),
+								reqd: 1,
+							},
+						],
+						primary_action_label: __("Send Back"),
+						primary_action(values) {
+							frappe
+								.call({
+									method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.manager_send_back_to_clerk",
+									args: { po_name: frm.doc.name, reason: values.reason },
+									freeze: true,
+								})
+								.then(() => {
+									d.hide();
+									frm.reload_doc();
+									frappe.show_alert({ message: __("Sent back to Accounts Clerk."), indicator: "orange" });
+								});
 						},
-					],
-					primary_action_label: __("Send Back"),
-					primary_action(values) {
-						frappe
-							.call({
-								method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.manager_send_back_to_clerk",
-								args: { po_name: frm.doc.name, reason: values.reason },
-								freeze: true,
-							})
-							.then(() => {
-								d.hide();
-								frm.reload_doc();
-								frappe.show_alert({ message: __("Sent back to Accounts Clerk."), indicator: "orange" });
-							});
-					},
+					});
+					d.show();
 				});
-				d.show();
-			});
-			frm.change_custom_button_type(__("Send Back to Clerk"), null, "danger");
+				frm.change_custom_button_type(__("Send Back to Clerk"), null, "danger");
+			}
 		}
 
 		// Hide Purchase Invoice fields & buttons visually on the PO form (code preserved)
@@ -772,7 +762,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			}
 		}
 
-		// Step 3: Accounts Clerk initiates Payment Entry Ticket once payment details are sent
+		// Legacy fallback only for already in-flight entries created before pre-payment approval flow
 		if (
 			is_approved &&
 			!frm.doc.__islocal &&
@@ -780,7 +770,7 @@ frappe.ui.form.on("Vendor Purchase Order", {
 			frm.doc.workflow_state !== "Cancelled" &&
 			frm.doc.payment_status !== "Fully Paid" &&
 			is_accounts_clerk &&
-			["Payment Details Sent to Clerk", "Forwarded for Payment", "Bill Draft", "Billed", "Partially Paid"].includes(pws)
+			["Payment Details Sent to Clerk", "Forwarded for Payment", "Bill Draft", "Billed"].includes(pws)
 		) {
 			frm.add_custom_button(__("Make Payment"), function () {
 				show_payment_entry_generator_dialog(frm);
@@ -2023,7 +2013,7 @@ function render_po_payment_progress(frm) {
 	}
 
 	frappe.call({
-		method: "sarveksha_erp.payment_tracking.payment_generator.get_po_payment_summary_for_generator",
+		method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.get_po_payment_overview",
 		args: { po_name: frm.doc.name },
 		callback: function (r) {
 			if (!r || !r.message) return;
@@ -2032,15 +2022,19 @@ function render_po_payment_progress(frm) {
 				: $(frm.wrapper).find(".form-layout");
 			if (!$target.length) return;
 			const s = r.message;
+			const cur = s.currency || frm.doc.currency || "INR";
+			const money = (v) => format_currency(flt(v, 2), cur);
 			const grand = flt(s.grand_total, 2);
 			const paid = flt(s.total_paid, 2);
 			const cleared = flt(s.cleared_paid, 2);
-			const pending = flt(s.draft_paid ?? s.pending_draft_paid, 2);
+			const pending = flt(s.draft_paid, 2);
 			const balance = flt(s.balance_due, 2);
+			const prep = s.clerk_preparation || null;
+			const req = s.payment_request || null;
+			const due_now = prep ? flt(prep.net_payable, 2) : req ? flt(req.requested_amount, 2) : balance;
 			const pct = grand > 0 ? Math.min(100, Math.max(0, Math.round((paid / grand) * 100))) : 0;
 
-			const bar_color =
-				pct >= 100 ? "#16a34a" : pct > 0 ? "#2563eb" : "#94a3b8";
+			const bar_color = pct >= 100 ? "#16a34a" : pct > 0 ? "#2563eb" : "#94a3b8";
 			const status_text = frappe.utils.escape_html(s.payment_status || "Pending");
 			const status_bg =
 				status_text === "Fully Paid"
@@ -2051,14 +2045,59 @@ function render_po_payment_progress(frm) {
 
 			const sub_paid =
 				pending > 0
-					? `${format_currency(cleared, s.currency)} cleared + ${format_currency(pending, s.currency)} pending approval`
+					? `${money(cleared)} cleared + ${money(pending)} draft`
 					: __("All recorded payments cleared");
+
+			const pi_link = req && req.pi_attachment
+				? ` · <a href="${frappe.utils.escape_html(req.pi_attachment)}" target="_blank" style="color:#1d4ed8;text-decoration:underline;">${__("View Vendor PI")}</a>`
+				: "";
+			const req_line = req
+				? `<div style="margin-top:8px;padding:6px 10px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:11.5px;color:#1e3a8a;">
+					<strong>${__("Active Payment Request")}:</strong> ${money(req.requested_amount)} (${flt(req.requested_percentage, 2)}%)
+					${req.payment_term ? ` · ${frappe.utils.escape_html(req.payment_term)}` : ""}
+					${req.remarks ? ` · <em>${frappe.utils.escape_html(req.remarks)}</em>` : ""}${pi_link}
+				</div>`
+				: "";
+
+			const sched_rows = (s.schedule || [])
+				.map(
+					(m) => `<tr>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;">${frappe.utils.escape_html(m.payment_term || "Instalment")}</td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;">${frappe.utils.escape_html(m.due_date || "—")}</td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;">${flt(m.portion, 2)}%</td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;">${money(m.amount)}</td>
+					</tr>`,
+				)
+				.join("");
+
+			const pay_rows = (s.payments || [])
+				.map(
+					(p) => `<tr>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;">${frappe.utils.escape_html(p.posting_date)}</td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;"><a href="/app/payment-entry/${encodeURIComponent(p.name)}">${frappe.utils.escape_html(p.name)}</a></td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;">${frappe.utils.escape_html(p.mode_of_payment || "—")}</td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;">${frappe.utils.escape_html(p.reference_no || "—")}</td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;">${money(p.gross_amount)}</td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;color:#b45309;">${money(p.deduction_amount)}</td>
+						<td style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;color:#15803d;font-weight:600;">${money(p.net_paid)}</td>
+					</tr>`,
+				)
+				.join("");
+
+			const history_html =
+				pay_rows || sched_rows
+					? `<details style="margin-top:10px;font-size:11.5px;" ${pay_rows ? "open" : ""}>
+						<summary style="cursor:pointer;font-weight:600;color:#334155;margin-bottom:6px;">${__("Payment Schedule & Full Payment History")}</summary>
+						${sched_rows ? `<div style="margin-bottom:8px;overflow-x:auto;"><table style="width:100%;border-collapse:collapse;background:#fff;"><thead><tr style="background:#f1f5f9;color:#475569;"><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:left;">${__("Term")}</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:left;">${__("Due Date")}</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;">%</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;">${__("Amount")}</th></tr></thead><tbody>${sched_rows}</tbody></table></div>` : ""}
+						${pay_rows ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;background:#fff;"><thead><tr style="background:#14365d;color:#fff;"><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:left;">${__("Date")}</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:left;">${__("Voucher")}</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:left;">${__("Mode")}</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:left;">${__("UTR")}</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;">${__("Gross")}</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;">${__("TDS / Ded.")}</th><th style="padding:4px 8px;border:1px solid #e2e8f0;text-align:right;">${__("Net Paid")}</th></tr></thead><tbody>${pay_rows}</tbody></table></div>` : ""}
+					</details>`
+					: "";
 
 			const card = $(`
 				<div id="po-payment-progress-card" style="margin:14px 16px 14px 16px; padding:14px 18px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; color:#0f172a;">
 					<div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:8px;">
 						<div style="font-weight:700; font-size:12px; color:#0f172a; text-transform:uppercase; letter-spacing:0.4px;">
-							${__("Payment Progress")} (${pct}%)
+							${__("Payment Progress")} (${pct}%) · ${frappe.utils.escape_html(s.payment_workflow_status)}
 						</div>
 						<span style="padding:2px 10px; border-radius:12px; font-size:11px; font-weight:600; background:${status_bg}">
 							${status_text}
@@ -2067,21 +2106,27 @@ function render_po_payment_progress(frm) {
 					<div style="height:8px; width:100%; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-bottom:10px;">
 						<div style="height:100%; width:${pct}%; background:${bar_color}; transition:width 0.3s ease;"></div>
 					</div>
-					<div style="display:grid; grid-template-columns:repeat(3, minmax(120px, 1fr)); gap:10px; font-size:12px;">
+					<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px; font-size:12px;">
 						<div>
-							<div style="color:#64748b; font-size:11px;">${__("Grand Total")}</div>
-							<div style="font-weight:700; color:#0f172a;">${s.formatted_grand_total}</div>
+							<div style="color:#64748b; font-size:11px;">${__("PO Grand Total")}</div>
+							<div style="font-weight:700; color:#0f172a;">${money(grand)}</div>
 						</div>
 						<div>
-							<div style="color:#64748b; font-size:11px;">${__("Paid So Far")}</div>
-							<div style="font-weight:700; color:#15803d;">${s.formatted_total_paid}</div>
+							<div style="color:#64748b; font-size:11px;">${__("Amount Due")}</div>
+							<div style="font-weight:700; color:#1d4ed8;">${money(due_now)}</div>
+						</div>
+						<div>
+							<div style="color:#64748b; font-size:11px;">${__("Amount Paid")}</div>
+							<div style="font-weight:700; color:#15803d;">${money(paid)}</div>
 							<div style="color:#64748b; font-size:10px;">${sub_paid}</div>
 						</div>
 						<div>
 							<div style="color:#64748b; font-size:11px;">${__("Remaining Balance")}</div>
-							<div style="font-weight:700; color:${balance > 0 ? "#dc2626" : "#15803d"};">${s.formatted_balance_due}</div>
+							<div style="font-weight:700; color:${balance > 0 ? "#dc2626" : "#15803d"};">${money(balance)}</div>
 						</div>
 					</div>
+					${req_line}
+					${history_html}
 				</div>
 			`);
 
@@ -2825,11 +2870,31 @@ function show_clerk_payment_preparation_dialog(frm) {
 					</div>
 				</div>`;
 
+			let req_info = null;
+			if (frm.doc.payment_request_details) {
+				try {
+					req_info = JSON.parse(frm.doc.payment_request_details);
+				} catch (e) {}
+			}
+			const req_banner = req_info
+				? `<div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; margin-bottom:8px; font-size:12px; color:#1e3a8a;">
+					<strong>${__("Procurement Payment Request")}:</strong> ${money(req_info.requested_amount)} (${flt(req_info.requested_percentage, 2)}%)
+					${req_info.payment_term ? ` · ${frappe.utils.escape_html(req_info.payment_term)}` : ""}
+					${req_info.remarks ? `<br><em>${__("Remarks")}: ${frappe.utils.escape_html(req_info.remarks)}</em>` : ""}
+					${req_info.pi_attachment ? `<br><a href="${frappe.utils.escape_html(req_info.pi_attachment)}" target="_blank" style="color:#1d4ed8; font-weight:600; text-decoration:underline;">${__("Open Vendor Proforma Invoice (PI)")}</a>` : ""}
+				</div>`
+				: "";
+
 			const grand_total = flt(s.grand_total, 2);
 			// TDS is charged once on the PO total and stays open until it has actually been withheld on a Payment Entry.
 			const tds_outstanding = flt(s.tds_outstanding, 2);
 			const tds_open = !s.tds_already_settled && tds_outstanding > 0;
-			const initial_amount_due = saved.amount_due != null ? flt(saved.amount_due, 2) : flt(s.suggested_amount_due, 2);
+			const initial_amount_due =
+				saved.amount_due != null
+					? flt(saved.amount_due, 2)
+					: req_info && flt(req_info.requested_amount, 2) > 0
+						? flt(req_info.requested_amount, 2)
+						: flt(s.suggested_amount_due, 2);
 			const initial_payment_pct = grand_total > 0 ? flt((initial_amount_due / grand_total) * 100, 2) : 0;
 			const initial_tds_amt = tds_open
 				? Math.min(saved.tds_amount != null ? flt(saved.tds_amount, 2) : flt(s.suggested_tds_amount, 2), tds_outstanding)
@@ -2863,7 +2928,7 @@ function show_clerk_payment_preparation_dialog(frm) {
 			const d = new frappe.ui.Dialog({
 				title: __("Verify Taxes & Prepare Payment — {0}", [s.ref_number]),
 				fields: [
-					{ fieldname: "summary", fieldtype: "HTML", options: summary_html },
+					{ fieldname: "summary", fieldtype: "HTML", options: summary_html + req_banner },
 					{
 						fieldname: "payment_percentage",
 						fieldtype: "Percent",
@@ -3502,6 +3567,306 @@ function show_payment_entry_generator_dialog(frm) {
 			}
 			sync_pct_from_payment();
 			sync_pct_from_deduction();
+		},
+	});
+}
+
+function show_procurement_payment_request_dialog(frm) {
+	frappe.call({
+		method: "sarveksha_erp.payment_tracking.payment_generator.get_po_payment_summary_for_generator",
+		args: { po_name: frm.doc.name },
+		freeze: true,
+		freeze_message: __("Loading PO Payment Terms..."),
+		callback: function (r) {
+			if (!r.message) return;
+			const s = r.message;
+			const cur = s.currency || frm.doc.currency || "INR";
+			const money = (v) => format_currency(flt(v, 2), cur);
+			const balance_due = flt(s.balance_due, 2);
+			const schedule = s.schedule || [];
+			const term_options = [];
+			const term_map = {};
+			const grand_total = flt(s.grand_total, 2);
+
+			// 1. PO's actual Payment Schedule milestones (if configured)
+			schedule.forEach((m) => {
+				const label = `${m.payment_term || "Instalment"} — ${flt(m.portion, 2)}% (${money(m.amount)})${m.due_date ? " [Due: " + m.due_date + "]" : ""}`;
+				if (!term_map[label]) {
+					term_options.push(label);
+					term_map[label] = Math.min(flt(m.amount, 2), balance_due);
+				}
+			});
+
+			// 2. Advance term (if configured on PO and not yet paid)
+			if (flt(s.advance_amount, 2) > 0 && flt(s.total_paid, 2) <= 0) {
+				const adv_label = `${__("Advance Payment")} (${money(Math.min(flt(s.advance_amount, 2), balance_due))})`;
+				if (!term_map[adv_label]) {
+					term_options.push(adv_label);
+					term_map[adv_label] = Math.min(flt(s.advance_amount, 2), balance_due);
+				}
+			}
+
+			// 3. Standard instalment terms (% of PO Grand Total, capped at remaining balance)
+			[
+				["25% Instalment", 25],
+				["30% Advance / Instalment", 30],
+				["50% Instalment", 50],
+				["70% Against Delivery / BL", 70],
+				["75% Instalment", 75],
+			].forEach(([name, pct]) => {
+				const amt = Math.min(flt((grand_total * pct) / 100, 2), balance_due);
+				if (amt > 0 && amt < balance_due - 0.01) {
+					const label = `${__(name)} (${money(amt)})`;
+					if (!term_map[label]) {
+						term_options.push(label);
+						term_map[label] = amt;
+					}
+				}
+			});
+
+			// 4. Full Remaining Balance & Custom Amount
+			const full_label = `${__("Full Remaining Balance")} (${money(balance_due)})`;
+			term_options.push(full_label);
+			term_map[full_label] = balance_due;
+
+			const custom_label = __("Custom Amount (Specify Remarks)");
+			term_options.push(custom_label);
+			term_map[custom_label] = balance_due;
+
+			const default_term =
+				flt(s.advance_amount, 2) > 0 && flt(s.total_paid, 2) <= 0
+					? term_options[0]
+					: full_label;
+			let expected_amt = term_map[default_term] ?? balance_due;
+
+			const d = new frappe.ui.Dialog({
+				title: __("Raise Payment Request — {0}", [s.ref_number || frm.doc.name]),
+				fields: [
+					{
+						fieldname: "summary",
+						fieldtype: "HTML",
+						options: `<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;margin-bottom:8px;font-size:12.5px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+							<div><div style="color:#64748b;font-size:11px;">${__("PO Grand Total")}</div><strong>${money(s.grand_total)}</strong></div>
+							<div><div style="color:#64748b;font-size:11px;">${__("Paid So Far")}</div><strong style="color:#15803d;">${money(s.total_paid)}</strong></div>
+							<div><div style="color:#64748b;font-size:11px;">${__("Remaining Balance")}</div><strong style="color:#dc2626;">${money(balance_due)}</strong></div>
+						</div>`,
+					},
+					{
+						fieldname: "payment_term",
+						fieldtype: "Select",
+						label: __("PO Payment Term"),
+						options: term_options.join("\n"),
+						default: default_term,
+						reqd: 1,
+					},
+					{
+						fieldname: "requested_amount",
+						fieldtype: "Currency",
+						label: __("Requested Payment Amount ({0})", [cur]),
+						default: expected_amt,
+						reqd: 1,
+					},
+					{
+						fieldname: "pi_attachment",
+						fieldtype: "Attach",
+						label: __("Vendor Proforma Invoice (PI)"),
+						reqd: 1,
+					},
+					{
+						fieldname: "remarks",
+						fieldtype: "Small Text",
+						label: __("Remarks (Required if amount differs from PO terms)"),
+					},
+				],
+				primary_action_label: __("Submit Payment Request"),
+				primary_action(values) {
+					const req_amt = flt(values.requested_amount, 2);
+					if (req_amt <= 0 || req_amt > balance_due + 0.01) {
+						frappe.msgprint(__("Requested amount must be between 0 and remaining balance ({0}).", [money(balance_due)]));
+						return;
+					}
+					if (Math.abs(req_amt - flt(expected_amt, 2)) > 0.01 && !(values.remarks || "").trim()) {
+						frappe.msgprint(__("Requested amount differs from PO terms ({0}). Please add remarks explaining why.", [money(expected_amt)]));
+						return;
+					}
+					frappe
+						.call({
+							method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.procurement_raise_payment_request",
+							args: {
+								po_name: frm.doc.name,
+								requested_amount: req_amt,
+								expected_amount: expected_amt,
+								pi_attachment: values.pi_attachment,
+								payment_term: values.payment_term || "",
+								remarks: values.remarks || "",
+							},
+							freeze: true,
+							freeze_message: __("Submitting Payment Request..."),
+						})
+						.then(() => {
+							d.hide();
+							frm.reload_doc();
+							frappe.show_alert({
+								message: __("Payment Request raised and sent to Accounts Clerk."),
+								indicator: "green",
+							});
+						});
+				},
+			});
+
+			d.fields_dict.payment_term.$input.on("change", () => {
+				const selected = d.get_value("payment_term");
+				expected_amt = term_map[selected] ?? balance_due;
+				d.set_value("requested_amount", expected_amt);
+			});
+			d.show();
+		},
+	});
+}
+
+function show_record_payment_utr_dialog(frm) {
+	frappe.call({
+		method: "sarveksha_erp.payment_tracking.payment_generator.get_po_payment_summary_for_generator",
+		args: { po_name: frm.doc.name },
+		freeze: true,
+		callback: function (r) {
+			if (!r.message) return;
+			const s = r.message;
+			const cur = s.currency || frm.doc.currency || "INR";
+			const prep = parse_clerk_payment_preparation(frm);
+			const bank_opts = (s.bank_accounts || []).map((b) => b.name);
+			const default_amt = prep ? flt(prep.net_payable, 2) : flt(s.balance_due, 2);
+			const has_deductions = prep && flt(prep.total_deductions, 2) > 0;
+
+			const d = new frappe.ui.Dialog({
+				title: __("Record Payment & UTR — {0}", [s.ref_number || frm.doc.name]),
+				fields: [
+					{
+						fieldname: "clerk_preparation",
+						fieldtype: "HTML",
+						options: clerk_preparation_html(prep, cur),
+					},
+					{
+						fieldname: "payment_date",
+						fieldtype: "Date",
+						label: __("Payment Date"),
+						default: frappe.datetime.get_today(),
+						reqd: 1,
+					},
+					{
+						fieldname: "amount",
+						fieldtype: "Currency",
+						label: __("Actual Amount Paid ({0})", [cur]),
+						default: default_amt,
+						description: __("Partial payment allowed — remaining balance updates automatically."),
+						reqd: 1,
+					},
+					{
+						fieldname: "mode_of_payment",
+						fieldtype: "Select",
+						label: __("Mode of Payment"),
+						options: (s.modes_of_payment || ["Bank Transfer"]).join("\n"),
+						default: (s.modes_of_payment || []).includes("Bank Transfer")
+							? "Bank Transfer"
+							: (s.modes_of_payment || [])[0],
+						reqd: 1,
+					},
+					{
+						fieldname: "paid_from",
+						fieldtype: "Select",
+						label: __("Paid From Account"),
+						options: bank_opts.join("\n"),
+						default: s.default_bank_account || bank_opts[0],
+						reqd: 1,
+					},
+					{
+						fieldname: "reference_no",
+						fieldtype: "Data",
+						label: __("UTR / Transaction Reference (min 15 alphanumeric)"),
+						reqd: 1,
+					},
+					{
+						fieldname: "deduction_account",
+						fieldtype: "Link",
+						label: __("TDS / Deduction Account"),
+						options: "Account",
+						hidden: has_deductions ? 0 : 1,
+						reqd: has_deductions ? 1 : 0,
+						get_query: () => ({
+							filters: {
+								company: s.company,
+								root_type: ["in", ["Income", "Liability"]],
+								is_group: 0,
+								disabled: 0,
+							},
+						}),
+					},
+					{
+						fieldname: "notes",
+						fieldtype: "Small Text",
+						label: __("Notes (Optional)"),
+					},
+				],
+				primary_action_label: __("Record Payment & Auto-Submit"),
+				primary_action(values) {
+					const utr = (values.reference_no || "").trim();
+					if (!/^[A-Za-z0-9]{15,}$/.test(utr)) {
+						frappe.msgprint(
+							__("UTR / Transaction Reference must be at least 15 alphanumeric characters (letters and digits only, no spaces)."),
+						);
+						return;
+					}
+					if (!values.payment_date) {
+						frappe.msgprint(__("Payment Date is required alongside the UTR."));
+						return;
+					}
+					frappe
+						.call({
+							method: "sarveksha_erp.vendor_management.doctype.vendor_purchase_order.vendor_purchase_order.finance_record_payment_and_utr",
+							args: {
+								po_name: frm.doc.name,
+								payment_date: values.payment_date,
+								mode_of_payment: values.mode_of_payment,
+								paid_from: values.paid_from,
+								reference_no: utr,
+								amount: flt(values.amount, 2),
+								deduction_account: values.deduction_account || "",
+								notes: values.notes || "",
+							},
+							freeze: true,
+							freeze_message: __("Recording payment & creating Payment Entry..."),
+						})
+						.then((res) => {
+							d.hide();
+							frm.reload_doc();
+							const pe_name = res.message && res.message.payment_entry;
+							frappe.show_alert({
+								message: __("Payment recorded and {0} submitted automatically.", [pe_name || "Payment Entry"]),
+								indicator: "green",
+							});
+						});
+				},
+			});
+			d.show();
+			if (has_deductions) {
+				frappe.db
+					.get_list("Account", {
+						filters: {
+							company: s.company,
+							is_group: 0,
+							disabled: 0,
+							root_type: "Liability",
+							account_name: ["like", "%TDS%"],
+						},
+						fields: ["name"],
+						limit: 1,
+					})
+					.then((rows) => {
+						if (rows && rows.length && !d.get_value("deduction_account")) {
+							d.set_value("deduction_account", rows[0].name);
+						}
+					});
+			}
 		},
 	});
 }
