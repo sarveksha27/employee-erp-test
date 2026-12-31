@@ -2896,19 +2896,48 @@ function show_clerk_payment_preparation_dialog(frm) {
 						? flt(req_info.requested_amount, 2)
 						: flt(s.suggested_amount_due, 2);
 			const initial_payment_pct = grand_total > 0 ? flt((initial_amount_due / grand_total) * 100, 2) : 0;
+			// TDS comes from the FY threshold engine: the rate applies to the PO's base value (before GST),
+			// and only to the part of the vendor's FY base above the Supplier's TDS threshold.
+			// Engine mode (supplier rate set): the clerk enters the rate and the amount follows.
+			// Manual mode (no supplier rate): the % is applied to the PO base value.
+			const tds_engine_mode = Boolean(s.tds_applicable) && !s.tds_manual;
+			const tds_base_value = flt(s.tds_base_value, 2) || grand_total;
+			const tds_rate_base = tds_engine_mode ? flt(s.tds_taxable_base, 2) : tds_base_value;
+			const tds_already = flt(s.tds_deducted, 2);
+			const tds_for_rate = (pct) => {
+				const full = flt((tds_rate_base * flt(pct)) / 100, 2);
+				return Math.max(flt((tds_engine_mode ? full - tds_already : full), 2), 0);
+			};
+			const initial_tds_pct = tds_engine_mode
+				? flt(saved.tds_rate != null ? saved.tds_rate : s.tds_percentage, 2)
+				: saved.tds_amount != null && tds_rate_base > 0
+					? flt((flt(saved.tds_amount, 2) / tds_rate_base) * 100, 2)
+					: 0;
 			const initial_tds_amt = tds_open
-				? Math.min(saved.tds_amount != null ? flt(saved.tds_amount, 2) : flt(s.suggested_tds_amount, 2), tds_outstanding)
+				? tds_engine_mode
+					? Math.min(saved.tds_amount != null ? flt(saved.tds_amount, 2) : flt(s.suggested_tds_amount, 2), tds_outstanding)
+					: Math.min(flt(saved.tds_amount, 2), tds_outstanding)
 				: 0;
-			const initial_tds_pct = grand_total > 0 ? flt((initial_tds_amt / grand_total) * 100, 2) : 0;
+			const tds_breakdown = tds_engine_mode
+				? __("{0}: base value (pre-GST) {1}; vendor's FY base before this PO {2}; threshold {3} → taxable {4}.", [
+						s.tds_financial_year || __("FY"),
+						money(tds_base_value),
+						money(s.tds_fy_base_before),
+						flt(s.tds_threshold) > 0 ? money(s.tds_threshold) : __("none"),
+						money(s.tds_taxable_base),
+					])
+				: "";
 			const tds_description = tds_open && s.tds_manual
-				? __("No TDS % is set on this supplier. Enter TDS here if it applies; it is charged once and withheld in this payment.")
+				? __("No TDS rate is set on this supplier. Enter the TDS % if it applies; it is applied to the base value before GST ({0}), charged once and withheld in this payment.", [money(tds_base_value)])
 				: tds_open
-				? flt(s.tds_deducted, 2) > 0
-					? __("{0} of {1} TDS already withheld; {2} still to withhold.", [money(s.tds_deducted), money(s.tds_total), money(tds_outstanding)])
-					: __("Calculated once on complete PO Grand Total ({0}): {1}. Withhold it in this payment.", [money(grand_total), money(tds_outstanding)])
-				: flt(s.tds_deducted, 2) > 0
-					? __("TDS of {0} already withheld (not recurring).", [money(s.tds_deducted)])
-					: __("TDS not applicable for this supplier.");
+				? `${__("Rate applied to the taxable base above the vendor's FY threshold.")} ${tds_breakdown}${
+						tds_already > 0 ? ` ${__("{0} already withheld.", [money(tds_already)])}` : ""
+					}`
+				: tds_engine_mode && flt(s.tds_taxable_base, 2) <= 0
+					? `${__("No TDS: the vendor's FY base is still within the threshold.")} ${tds_breakdown}`
+					: tds_already > 0
+						? __("TDS of {0} already withheld (not recurring).", [money(tds_already)])
+						: __("TDS not applicable for this supplier.");
 			const balance_due_now = flt(s.balance_due, 2);
 			// Payment % is stored with 2 decimals, so recomputing the amount from it loses paise
 			// (e.g. 12,820 of 35,400 = 36.2147% -> 36.21% -> 12,818.34). Keep the exact suggested
@@ -2949,7 +2978,7 @@ function show_clerk_payment_preparation_dialog(frm) {
 					{
 						fieldname: "tds_percentage",
 						fieldtype: "Percent",
-						label: __("TDS %"),
+						label: tds_engine_mode ? __("TDS Rate %") : __("TDS % (of base value)"),
 						default: initial_tds_pct,
 						read_only: tds_open ? 0 : 1,
 						onchange: () => !syncing && on_tds_pct_change(),
@@ -2960,7 +2989,8 @@ function show_clerk_payment_preparation_dialog(frm) {
 						fieldtype: "Currency",
 						label: __("TDS Amount ({0})", [s.currency]),
 						default: initial_tds_amt,
-						read_only: tds_open ? 0 : 1,
+						// Engine mode: the amount is derived from the rate and the FY threshold.
+						read_only: tds_open && !tds_engine_mode ? 0 : 1,
 						onchange: () => !syncing && on_tds_amount_change(),
 					},
 					{ fieldname: "col_break", fieldtype: "Column Break" },
@@ -2998,8 +3028,9 @@ function show_clerk_payment_preparation_dialog(frm) {
 				primary_action(values) {
 					const amount_due = flt(values.amount_due, 2);
 					const tds_amount = tds_open ? flt(values.tds_amount, 2) : 0;
-					if (tds_amount > tds_outstanding + 0.01) {
-						frappe.msgprint(__("TDS ({0}) cannot exceed the TDS still to withhold on this PO ({1}).", [money(tds_amount), money(tds_outstanding)]));
+					const tds_cap = tds_engine_mode ? tds_for_rate(values.tds_percentage) : tds_outstanding;
+					if (tds_amount > tds_cap + 0.01) {
+						frappe.msgprint(__("TDS ({0}) cannot exceed the TDS still to withhold on this PO ({1}).", [money(tds_amount), money(tds_cap)]));
 						return;
 					}
 					const deductions = tds_amount + flt(values.other_deductions, 2);
@@ -3023,6 +3054,7 @@ function show_clerk_payment_preparation_dialog(frm) {
 								remarks: values.remarks || "",
 								amount_due: amount_due,
 								tds_amount: tds_amount,
+								tds_rate: tds_open ? flt(values.tds_percentage, 2) : null,
 								other_deductions: flt(values.other_deductions, 2),
 								deduction_reason: values.deduction_reason || "",
 							},
@@ -3059,7 +3091,7 @@ function show_clerk_payment_preparation_dialog(frm) {
 			const on_tds_pct_change = () => {
 				if (syncing) return;
 				const pct = flt(d.get_value("tds_percentage"), 2);
-				const amt = pct === initial_tds_pct ? initial_tds_amt : Math.min(flt((grand_total * pct) / 100, 2), tds_outstanding);
+				const amt = pct === initial_tds_pct ? initial_tds_amt : tds_for_rate(pct);
 				syncing = true;
 				Promise.resolve(d.set_value("tds_amount", amt)).finally(() => {
 					syncing = false;
@@ -3070,7 +3102,7 @@ function show_clerk_payment_preparation_dialog(frm) {
 				if (syncing) return;
 				const amt = flt(d.get_value("tds_amount"), 2);
 				syncing = true;
-				Promise.resolve(d.set_value("tds_percentage", grand_total > 0 ? flt((amt / grand_total) * 100, 2) : 0)).finally(() => {
+				Promise.resolve(d.set_value("tds_percentage", tds_rate_base > 0 ? flt((amt / tds_rate_base) * 100, 2) : 0)).finally(() => {
 					syncing = false;
 					recalc_clerk_dialog();
 				});

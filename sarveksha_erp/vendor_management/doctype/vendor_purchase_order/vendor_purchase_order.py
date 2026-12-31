@@ -1390,7 +1390,7 @@ def _require_role(allowed_roles, error_msg):
 
 @frappe.whitelist()
 def clerk_verify_taxes_and_forward(
-    po_name, remarks=None, amount_due=None, tds_amount=0, other_deductions=0, deduction_reason=None
+    po_name, remarks=None, amount_due=None, tds_amount=0, other_deductions=0, deduction_reason=None, tds_rate=None
 ):
     """Accounts Clerk verifies taxes, prepares the payment and forwards it to the Accounts Manager.
 
@@ -1418,7 +1418,9 @@ def clerk_verify_taxes_and_forward(
             frappe.ValidationError,
         )
     from sarveksha_erp.payment_tracking.payment_generator import get_po_tds_position
-    tds_outstanding = get_po_tds_position(po.name)["tds_outstanding"]
+    # Clerk-entered TDS rate (applied by the FY threshold engine to the taxable base before GST).
+    tds_rate = flt(tds_rate) if tds_rate not in (None, "") else None
+    tds_outstanding = get_po_tds_position(po.name, tds_rate=tds_rate)["tds_outstanding"]
     if flt(tds_amount, 2) > tds_outstanding + 0.01:
         frappe.throw(
             _("TDS entered ({0}) is more than the TDS still to be withheld on this PO ({1}). TDS is charged once on the PO total, not on every instalment.").format(
@@ -1440,6 +1442,7 @@ def clerk_verify_taxes_and_forward(
         {
             "deduction_reason": deduction_reason,
             "remarks": remarks,
+            "tds_rate": tds_rate,
             "prepared_by": frappe.session.user,
             "prepared_on": str(frappe.utils.now_datetime()),
         }
